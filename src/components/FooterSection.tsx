@@ -12,15 +12,18 @@ import {
 } from "lucide-react";
 import {
   buildWhatsAppUrl,
+  getSalonOpenStatus,
   sanitizeExternalUrl,
   sanitizeImageSrc,
 } from "../config/barberConfig";
 import { useBarberConfig } from "../context/BarberConfigContext";
+import { DepthReveal3D, Tilt3DCard } from "./Motion3D";
 
 export default function FooterSection() {
   const [copied, setCopied] = useState(false);
   const { config, navigateTo } = useBarberConfig();
   const { business, brandImages } = config;
+  const openStatus = getSalonOpenStatus(business);
 
   const handleCopyLocation = async () => {
     const locationString = `${business.name}، ${business.plusCode}، ${business.addressFull}`;
@@ -36,23 +39,30 @@ export default function FooterSection() {
   return (
     <footer
       id="location"
-      className="border-t border-black/10 bg-[#FFFFFF] pt-14 md:pt-20 pb-24"
+      className="border-t border-black/[0.08] bg-transparent pt-16 md:pt-24 pb-24"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Section Heading */}
-        <div className="space-y-2 max-w-2xl mb-10">
-          <h2 className="font-serif text-2xl sm:text-4xl font-bold text-[#111111] tracking-tight">
-            04. الموقع، أوقات العمل والتواصل
-          </h2>
-          <p className="text-sm sm:text-base text-[#111111]/70 leading-relaxed">
-            تفضل بزيارتنا في {business.locationLabel} أو تواصل معنا مباشرة عبر واتساب لتحديد موعدك.
-          </p>
-        </div>
+        <DepthReveal3D yOffset={20} rotateXDeg={6}>
+          <div className="space-y-2.5 max-w-2xl mb-12 bg-[#FFFFFF]/88 backdrop-blur-md border border-black/[0.08] rounded-2xl px-6 py-5 shadow-[0_10px_32px_rgba(0,0,0,0.04)]">
+            <h2 className="font-serif text-2xl sm:text-4xl font-bold text-[#111111] tracking-tight text-balance">
+              04. الموقع، أوقات العمل والتواصل
+            </h2>
+            <p className="text-sm sm:text-base text-[#111111]/75 leading-relaxed">
+              تفضل بزيارتنا في {business.locationLabel} أو تواصل معنا مباشرة عبر واتساب لتحديد موعدك.
+            </p>
+          </div>
+        </DepthReveal3D>
 
         {/* 2-Column Split: Contact Info + Embedded Map */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch mb-14">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch mb-16">
           {/* Contact Info Panel */}
-          <div className="lg:col-span-5 bg-[#FFFFFF] border border-black/10 rounded-xl p-6 sm:p-8 flex flex-col justify-between gap-8 shadow-sm">
+          <DepthReveal3D delay={0.05} yOffset={24} rotateXDeg={6} className="lg:col-span-5">
+            <Tilt3DCard
+              maxTilt={5}
+              glowOpacity={0.15}
+              className="h-full bg-[#FFFFFF]/94 backdrop-blur-md border border-black/[0.08] rounded-2xl p-6 sm:p-8 flex flex-col justify-between gap-8 shadow-[0_10px_32px_rgba(0,0,0,0.05)]"
+            >
             <div className="space-y-6">
               {/* Address */}
               <div className="flex items-start gap-3.5">
@@ -86,7 +96,7 @@ export default function FooterSection() {
               </div>
 
               {/* Hours */}
-              <div className="flex items-start gap-3.5 pt-5 border-t border-black/10">
+              <div className="flex items-start gap-3.5 pt-5 border-t border-black/[0.08]">
                 <Clock className="w-5 h-5 text-[#D4AF37] mt-0.5 shrink-0" aria-hidden="true" />
                 <div>
                   <p className="text-xs text-[#111111]/55">أوقات العمل</p>
@@ -94,8 +104,8 @@ export default function FooterSection() {
                     {business.hours}
                   </p>
                   <p className="text-xs text-[#111111]/60 mt-0.5">
-                    <span className={business.isOpen ? "text-[#9E7711] font-semibold" : "text-amber-700 font-semibold"}>
-                      {business.isOpen ? "مفتوح حالياً" : "مغلق حالياً"}
+                    <span className={openStatus.isOpenToday ? "text-[#9E7711] font-semibold" : "text-amber-700 font-semibold"}>
+                      {openStatus.statusLabel}
                     </span>{" "}
                     · {business.hoursStatusText}
                   </p>
@@ -103,7 +113,7 @@ export default function FooterSection() {
               </div>
 
               {/* Phone & WhatsApp */}
-              <div className="flex items-start gap-3.5 pt-5 border-t border-black/10">
+              <div className="flex items-start gap-3.5 pt-5 border-t border-black/[0.08]">
                 <Phone className="w-5 h-5 text-[#D4AF37] mt-0.5 shrink-0" aria-hidden="true" />
                 <div>
                   <p className="text-xs text-[#111111]/55">الهاتف وواتساب</p>
@@ -118,7 +128,7 @@ export default function FooterSection() {
               </div>
 
               {/* Instagram */}
-              <div className="flex items-start gap-3.5 pt-5 border-t border-black/10">
+              <div className="flex items-start gap-3.5 pt-5 border-t border-black/[0.08]">
                 <Instagram className="w-5 h-5 text-[#D4AF37] mt-0.5 shrink-0" aria-hidden="true" />
                 <div>
                   <p className="text-xs text-[#111111]/55">إنستغرام</p>
@@ -157,35 +167,38 @@ export default function FooterSection() {
                 <ArrowUpLeft className="w-3.5 h-3.5" aria-hidden="true" />
               </a>
             </div>
-          </div>
+            </Tilt3DCard>
+          </DepthReveal3D>
 
           {/* Embedded Google Map */}
-          <div className="lg:col-span-7 bg-[#FFFFFF] border border-black/10 rounded-xl overflow-hidden relative min-h-[340px] lg:min-h-[440px] shadow-sm">
-            <iframe
-              src={sanitizeExternalUrl(business.mapEmbedUrl)}
-              title={`موقع ${business.name} في ${business.locationLabel}`}
-              loading="lazy"
-              referrerPolicy="no-referrer-when-downgrade"
-              className="w-full h-full min-h-[340px] border-0 opacity-95 hover:opacity-100 transition-opacity"
-              allowFullScreen
-            />
+          <DepthReveal3D delay={0.14} yOffset={24} rotateXDeg={6} className="lg:col-span-7">
+            <div className="h-full bg-[#FFFFFF]/94 backdrop-blur-md border border-black/[0.08] rounded-2xl overflow-hidden relative min-h-[340px] lg:min-h-[440px] shadow-[0_10px_32px_rgba(0,0,0,0.05)]">
+              <iframe
+                src={sanitizeExternalUrl(business.mapEmbedUrl)}
+                title={`موقع ${business.name} في ${business.locationLabel}`}
+                loading="lazy"
+                referrerPolicy="no-referrer-when-downgrade"
+                className="w-full h-full min-h-[340px] border-0 opacity-95 hover:opacity-100 transition-opacity"
+                allowFullScreen
+              />
 
-            <a
-              href={sanitizeExternalUrl(business.directionsUrl)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="absolute bottom-4 start-4 inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#FFFFFF]/95 hover:bg-[#D4AF37] text-[#111111] hover:text-[#0A0A0A] border border-black/15 rounded-lg text-xs font-semibold backdrop-blur-sm transition-colors shadow"
-            >
-              <span>
-                فتح في خرائط جوجل (<span dir="ltr">{business.plusCode}</span>)
-              </span>
-              <ArrowUpLeft className="w-3.5 h-3.5" aria-hidden="true" />
-            </a>
-          </div>
+              <a
+                href={sanitizeExternalUrl(business.directionsUrl)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="absolute bottom-4 start-4 inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#FFFFFF]/95 hover:bg-[#D4AF37] text-[#111111] hover:text-[#0A0A0A] border border-black/15 rounded-lg text-xs font-semibold backdrop-blur-sm transition-colors shadow"
+              >
+                <span>
+                  فتح في خرائط جوجل (<span dir="ltr">{business.plusCode}</span>)
+                </span>
+                <ArrowUpLeft className="w-3.5 h-3.5" aria-hidden="true" />
+              </a>
+            </div>
+          </DepthReveal3D>
         </div>
 
         {/* Quiet Editorial Footer Bar + Subtle Admin Route Link */}
-        <div className="pt-8 border-t border-black/10 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#111111]/60">
+        <div className="px-6 py-4 bg-[#FFFFFF]/90 backdrop-blur-md border border-black/[0.08] rounded-2xl shadow-[0_8px_24px_rgba(0,0,0,0.04)] flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#111111]/70">
           <div className="flex items-center gap-3">
             <img
               src={sanitizeImageSrc(brandImages.logo)}

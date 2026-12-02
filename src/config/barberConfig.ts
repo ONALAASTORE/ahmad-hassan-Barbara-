@@ -193,7 +193,7 @@ export const DEFAULT_BARBER_CONFIG: BarberSiteConfig = {
     addressFull: "جدرا، قضاء الشوف، جبل لبنان",
     plusCode: "JCH2+43، جدرا",
     hours: "10:00 صباحاً – 8:00 مساءً",
-    hoursStatusText: "مفتوح يومياً طوال أيام الأسبوع",
+    hoursStatusText: "من الثلاثاء إلى الأحد · مغلق يوم الإثنين",
     isOpen: true,
     phoneDisplay: "+961 70 517 872",
     phoneShort: "70 517 872",
@@ -516,6 +516,38 @@ export function getServicePriceDisplay(item: MenuItem): {
   return {
     primary: formatted,
     isConsultation: false,
+  };
+}
+
+/** حساب حالة الدوام الفعلية مع احتساب عطلة يوم الإثنين بتوقيت لبنان */
+export function getSalonOpenStatus(business: BusinessConfig): {
+  isOpenToday: boolean;
+  isMondayClosed: boolean;
+  statusLabel: string;
+} {
+  let isMonday = false;
+  try {
+    const weekday = new Intl.DateTimeFormat("en-US", {
+      timeZone: "Asia/Beirut",
+      weekday: "short",
+    }).format(new Date());
+    isMonday = weekday === "Mon";
+  } catch {
+    isMonday = new Date().getDay() === 1;
+  }
+
+  if (isMonday) {
+    return {
+      isOpenToday: false,
+      isMondayClosed: true,
+      statusLabel: "مغلق اليوم (عطلة الإثنين)",
+    };
+  }
+
+  return {
+    isOpenToday: business.isOpen,
+    isMondayClosed: false,
+    statusLabel: business.isOpen ? "مفتوح الآن" : "مغلق حالياً",
   };
 }
 

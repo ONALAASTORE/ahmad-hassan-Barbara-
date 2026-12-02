@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import {
   ArrowLeft,
   ArrowUpLeft,
@@ -22,6 +23,7 @@ import {
 import {
   buildServiceWhatsAppUrl,
   buildWhatsAppUrl,
+  getSalonOpenStatus,
   getServicePriceDisplay,
   sanitizeExternalUrl,
   sanitizeImageSrc,
@@ -29,6 +31,7 @@ import {
   ToolIconKey,
 } from "../config/barberConfig";
 import { useBarberConfig } from "../context/BarberConfigContext";
+import { FloatingTool3D, Tilt3DCard } from "./Motion3D";
 
 type SceneMode = "exterior" | "interior";
 type HotspotId = "chairs" | "shelf" | "mirror" | "lounge";
@@ -102,6 +105,7 @@ function renderToolIcon(iconKey: ToolIconKey) {
 export default function VirtualSalonWalkthrough() {
   const { config } = useBarberConfig();
   const { business, brandImages, services, tools, gallery, reviews } = config;
+  const openStatus = getSalonOpenStatus(business);
 
   const [sceneMode, setSceneMode] = useState<SceneMode>("exterior");
   const [doorsOpen, setDoorsOpen] = useState(false);
@@ -202,12 +206,23 @@ export default function VirtualSalonWalkthrough() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+  const updateTiltFromClientXY = (clientX: number, clientY: number) => {
     if (prefersReducedMotion || !stageRef.current) return;
     const rect = stageRef.current.getBoundingClientRect();
-    const normX = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
-    const normY = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+    if (!rect.width || !rect.height) return;
+    const normX = Math.max(-1, Math.min(1, ((clientX - rect.left) / rect.width - 0.5) * 2));
+    const normY = Math.max(-1, Math.min(1, ((clientY - rect.top) / rect.height - 0.5) * 2));
     targetTiltRef.current = { x: normX, y: normY };
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    updateTiltFromClientXY(e.clientX, e.clientY);
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length > 0) {
+      updateTiltFromClientXY(e.touches[0].clientX, e.touches[0].clientY);
+    }
   };
 
   const handlePointerLeave = () => {
@@ -244,7 +259,7 @@ export default function VirtualSalonWalkthrough() {
     }
   };
 
-  // Effective exterior door angle & camera zoom combining click-enter and scroll-progress
+  // Effective exterior door angle & 3D Z-push zoom combining click-enter and scroll-progress
   const effectiveOpenRatio = isEntering
     ? 1
     : sceneMode === "exterior"
@@ -252,19 +267,24 @@ export default function VirtualSalonWalkthrough() {
       : 1;
 
   const exteriorScale = isEntering
-    ? 1.95
-    : 1 + effectiveOpenRatio * 0.55;
+    ? 2.08
+    : 1 + effectiveOpenRatio * 0.62;
 
-  const doorAngleDeg = effectiveOpenRatio * 74;
+  const exteriorPushZ = isEntering ? 180 : effectiveOpenRatio * 90;
+  const doorAngleDeg = effectiveOpenRatio * 78;
 
   const camera = CAMERA_PRESETS[cameraPreset];
 
   const exteriorTiltStyle: React.CSSProperties = prefersReducedMotion
     ? { transform: `scale(${exteriorScale})` }
     : {
-        transform: `rotateX(${(-tilt.y * 4.5).toFixed(2)}deg) rotateY(${(tilt.x * 6.5).toFixed(
+        transform: `translate3d(0, 0, ${exteriorPushZ.toFixed(1)}px) rotateX(${(
+          -tilt.y * 5.2 +
+          effectiveOpenRatio * 1.8
+        ).toFixed(2)}deg) rotateY(${(tilt.x * 7.2).toFixed(
           2
         )}deg) scale(${exteriorScale.toFixed(3)})`,
+        willChange: "transform",
       };
 
   const interiorCameraStyle: React.CSSProperties = prefersReducedMotion
@@ -272,12 +292,13 @@ export default function VirtualSalonWalkthrough() {
         transform: `translate3d(${camera.xPct}%, ${camera.yPct}%, 0) scale(${camera.scale})`,
       }
     : {
-        transform: `rotateX(${(-tilt.y * 2.2).toFixed(2)}deg) rotateY(${(tilt.x * 3.4).toFixed(
+        transform: `rotateX(${(-tilt.y * 2.6).toFixed(2)}deg) rotateY(${(tilt.x * 3.8).toFixed(
           2
-        )}deg) translate3d(${(camera.xPct - tilt.x * 1.5).toFixed(2)}%, ${(
+        )}deg) translate3d(${(camera.xPct - tilt.x * 1.8).toFixed(2)}%, ${(
           camera.yPct -
-          tilt.y * 1.1
+          tilt.y * 1.3
         ).toFixed(2)}%, 0) scale(${camera.scale})`,
+        willChange: "transform",
       };
 
   const filteredModalServices = useMemo(() => {
@@ -293,7 +314,7 @@ export default function VirtualSalonWalkthrough() {
       id="top"
       ref={trackRef}
       aria-label="تجربة زيارة صالون أحمد حسن ثلاثية الأبعاد"
-      className={`relative bg-[#FFFFFF] border-b border-black/10 ${
+      className={`relative bg-transparent border-b border-black/[0.08] ${
         sceneMode === "exterior" ? "min-h-[155svh]" : "min-h-[calc(100svh-4rem)]"
       }`}
     >
@@ -301,14 +322,16 @@ export default function VirtualSalonWalkthrough() {
       <div
         ref={stageRef}
         onPointerMove={handlePointerMove}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handlePointerLeave}
         onPointerLeave={handlePointerLeave}
         className="sticky top-16 h-[calc(100svh-4rem)] min-h-[580px] w-full overflow-hidden flex flex-col justify-between select-none"
         style={{ perspective: "1500px" }}
       >
-        {/* Ambient architectural backdrop lighting matching pure white, gold & subtle electric blue */}
+        {/* Subtle electric blue & gold architectural ambient glow over the website salon background */}
         <div
           aria-hidden="true"
-          className="absolute inset-0 pointer-events-none bg-[radial-gradient(ellipse_at_top,rgba(59,130,246,0.08)_0%,#FFFFFF_58%,#FFFFFF_100%)]"
+          className="absolute inset-0 pointer-events-none bg-[radial-gradient(ellipse_at_top,rgba(59,130,246,0.08)_0%,transparent_62%)]"
         />
 
         {/* ============================================================
@@ -322,22 +345,9 @@ export default function VirtualSalonWalkthrough() {
               : "opacity-0 pointer-events-none z-0"
           }`}
         >
-          {/* Subtle blurred stone-wall depth ambience for wide screens */}
-          <img
-            src={sanitizeImageSrc(brandImages.storefrontExterior)}
-            alt=""
-            aria-hidden="true"
-            referrerPolicy="no-referrer"
-            className="absolute inset-0 w-full h-full object-cover scale-110 blur-2xl opacity-15 pointer-events-none"
-          />
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-t from-[#FFFFFF] via-[#FFFFFF]/80 to-[#FFFFFF]/90"
-          />
-
           <div className="relative h-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 flex flex-col lg:grid lg:grid-cols-12 items-center justify-center gap-6 lg:gap-10">
             {/* Editorial Welcome & Entry CTA Column */}
-            <div className="lg:col-span-6 w-full space-y-4 sm:space-y-5 z-20 text-center lg:text-start">
+            <div className="lg:col-span-6 w-full space-y-4 sm:space-y-5 z-20 text-center lg:text-start bg-[#FFFFFF]/88 backdrop-blur-md border border-black/[0.08] rounded-2xl p-5 sm:p-8 shadow-[0_16px_48px_rgba(0,0,0,0.06)]">
               <div className="inline-flex items-center gap-2 text-xs font-medium text-[#9E7711]">
                 <Star className="w-4 h-4 fill-[#D4AF37] text-[#D4AF37]" aria-hidden="true" />
                 <span className="font-mono tabular-nums font-bold">{business.rating}</span>
@@ -347,7 +357,7 @@ export default function VirtualSalonWalkthrough() {
               </div>
 
               <div className="space-y-2">
-                <h1 className="font-serif text-3xl sm:text-5xl lg:text-6xl font-bold leading-[1.12] tracking-tight text-[#111111]">
+                <h1 className="font-serif text-3xl sm:text-5xl lg:text-6xl font-bold leading-[1.12] tracking-tight text-[#111111] text-balance">
                   {business.name}
                 </h1>
                 <p
@@ -391,6 +401,7 @@ export default function VirtualSalonWalkthrough() {
                 <span className="inline-flex items-center gap-1.5">
                   <Clock className="w-3.5 h-3.5 text-[#D4AF37]" aria-hidden="true" />
                   <span className="tabular-nums">{business.hours}</span>
+                  <span className="text-[#9E7711] font-semibold">· مغلق الإثنين</span>
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <Phone className="w-3.5 h-3.5 text-[#D4AF37]" aria-hidden="true" />
@@ -435,7 +446,7 @@ export default function VirtualSalonWalkthrough() {
                 <div
                   dir="ltr"
                   style={exteriorTiltStyle}
-                  className="relative w-full h-full rounded-2xl overflow-hidden border border-[#D4AF37]/35 shadow-[0_30px_90px_rgba(0,0,0,0.92),0_0_45px_rgba(37,99,235,0.22)] transition-transform duration-500 ease-out preserve-3d bg-[#0B0C10]"
+                  className="relative w-full h-full rounded-2xl overflow-hidden border border-[#D4AF37]/35 shadow-[0_30px_90px_rgba(0,0,0,0.28),0_0_45px_rgba(37,99,235,0.22)] transition-transform duration-500 ease-out gpu-3d bg-[#0B0C10]"
                 >
                   {/* Real Storefront Exterior Photo (Photo 1) */}
                   <img
@@ -445,32 +456,72 @@ export default function VirtualSalonWalkthrough() {
                     className="w-full h-full object-cover"
                   />
 
+                  {/* Dynamic Specular Reflection Layer responding to 3D tilt */}
+                  {!prefersReducedMotion && (
+                    <div
+                      aria-hidden="true"
+                      style={{
+                        background: `radial-gradient(circle 280px at ${(50 + tilt.x * 28).toFixed(1)}% ${(
+                          45 +
+                          tilt.y * 28
+                        ).toFixed(1)}%, rgba(255,255,255,0.18), rgba(212,175,55,0.08) 45%, transparent 72%)`,
+                      }}
+                      className="absolute inset-0 pointer-events-none"
+                    />
+                  )}
+
                   {/* Animated 3D Spinning Red-White-Blue Barber Pole aligned on the right wall pillar */}
                   <div
                     aria-hidden="true"
-                    style={{ left: "92.2%", top: "35.5%", width: "6.4%", height: "14.5%" }}
-                    className="absolute pointer-events-none flex flex-col items-center justify-between drop-shadow-[0_0_12px_rgba(255,214,130,0.55)]"
+                    style={{
+                      left: "92.2%",
+                      top: "35.5%",
+                      width: "6.4%",
+                      height: "14.5%",
+                      transform: prefersReducedMotion
+                        ? undefined
+                        : `translate3d(${(-tilt.x * 3.5).toFixed(1)}px, ${(-tilt.y * 2.5).toFixed(
+                            1
+                          )}px, 26px)`,
+                    }}
+                    className="absolute pointer-events-none flex flex-col items-center justify-between drop-shadow-[0_0_12px_rgba(255,214,130,0.55)] barber-pole-3d"
                   >
                     <div className="w-[82%] aspect-square rounded-full bg-gradient-to-b from-[#FFF3C4] to-[#EAB308] shadow-[0_0_10px_rgba(255,225,130,0.9)]" />
                     <div className="w-[62%] flex-1 my-[2%] rounded-sm overflow-hidden border border-white/30 relative barber-pole-stripes">
-                      <div className="absolute inset-0 bg-gradient-to-r from-black/35 via-white/25 to-black/45" />
+                      <div className="absolute inset-0 bg-gradient-to-r from-black/40 via-white/35 to-black/45" />
                     </div>
                     <div className="w-[82%] aspect-square rounded-full bg-gradient-to-t from-[#FFF3C4] to-[#EAB308] shadow-[0_0_10px_rgba(255,225,130,0.9)]" />
                   </div>
 
                   {/* Interactive Blue-LED Glass Entrance Bay (reveals real interior depth as doors swing open!) */}
                   <div
-                    style={{ left: "4.5%", top: "32.5%", width: "84.5%", height: "35.5%" }}
+                    style={{
+                      left: "4.5%",
+                      top: "32.5%",
+                      width: "84.5%",
+                      height: "35.5%",
+                      perspective: "900px",
+                      transformStyle: "preserve-3d",
+                    }}
                     className="absolute overflow-hidden rounded-[2px] shadow-[inset_0_0_24px_rgba(37,99,235,0.85),0_0_26px_rgba(59,130,246,0.55)] border-2 border-[#3B82F6]/80"
                   >
-                    {/* Interior Peek Layer revealed behind the parting 3D glass doors */}
+                    {/* Deep Interior Peek Layer revealed behind the parting 3D glass doors */}
                     <img
                       src={sanitizeImageSrc(brandImages.salonInterior)}
                       alt=""
                       aria-hidden="true"
                       referrerPolicy="no-referrer"
-                      className="absolute inset-0 w-full h-full object-cover scale-105 transition-opacity duration-500"
-                      style={{ opacity: Math.max(0.18, effectiveOpenRatio) }}
+                      className="absolute inset-0 w-full h-full object-cover transition-opacity duration-500"
+                      style={{
+                        opacity: Math.max(0.2, effectiveOpenRatio),
+                        transform: prefersReducedMotion
+                          ? "scale(1.06)"
+                          : `translate3d(${(tilt.x * -6).toFixed(1)}px, ${(
+                              tilt.y * -4
+                            ).toFixed(1)}px, -24px) scale(${(1.06 + effectiveOpenRatio * 0.14).toFixed(
+                              3
+                            )})`,
+                      }}
                     />
 
                     {/* Left Swinging 3D Glass Door */}
@@ -478,7 +529,7 @@ export default function VirtualSalonWalkthrough() {
                       aria-hidden="true"
                       style={{
                         transformOrigin: "left center",
-                        transform: `rotateY(-${doorAngleDeg}deg)`,
+                        transform: `translateZ(14px) rotateY(-${doorAngleDeg}deg)`,
                       }}
                       className="absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-[#0B1736]/35 via-white/10 to-[#1E40AF]/20 backdrop-blur-[1px] border-r border-white/30 transition-transform duration-700 ease-out"
                     >
@@ -490,7 +541,7 @@ export default function VirtualSalonWalkthrough() {
                       aria-hidden="true"
                       style={{
                         transformOrigin: "right center",
-                        transform: `rotateY(${doorAngleDeg}deg)`,
+                        transform: `translateZ(14px) rotateY(${doorAngleDeg}deg)`,
                       }}
                       className="absolute inset-y-0 right-0 w-1/2 bg-gradient-to-l from-[#0B1736]/35 via-white/10 to-[#1E40AF]/20 backdrop-blur-[1px] border-l border-white/30 transition-transform duration-700 ease-out"
                     >
@@ -532,19 +583,6 @@ export default function VirtualSalonWalkthrough() {
               : "opacity-0 pointer-events-none z-0"
           }`}
         >
-          {/* Ambient white backdrop over soft blurred interior */}
-          <img
-            src={sanitizeImageSrc(brandImages.salonInterior)}
-            alt=""
-            aria-hidden="true"
-            referrerPolicy="no-referrer"
-            className="absolute inset-0 w-full h-full object-cover scale-110 blur-2xl opacity-15 pointer-events-none"
-          />
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-b from-[#FFFFFF]/90 via-[#FFFFFF]/75 to-[#FFFFFF]/95 pointer-events-none"
-          />
-
           {/* Top Scene HUD Bar */}
           <div className="relative z-30 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-3 sm:pt-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 bg-[#FFFFFF]/95 border border-[#D4AF37]/40 backdrop-blur-md rounded-xl px-3.5 py-2 shadow-sm">
@@ -671,7 +709,7 @@ export default function VirtualSalonWalkthrough() {
             <div
               role="toolbar"
               aria-label="محطات وزوايا الكاميرا داخل الصالون"
-              className="flex flex-wrap items-center justify-center gap-1.5 p-1.5 bg-[#FFFFFF]/95 border border-black/15 backdrop-blur-md rounded-xl shadow-sm"
+              className="flex flex-wrap items-center justify-center gap-1 p-1.5 bg-[#FFFFFF]/95 border border-black/[0.08] backdrop-blur-md rounded-2xl shadow-[0_8px_28px_rgba(0,0,0,0.06)]"
             >
               {(["overview", "chairs", "shelf", "mirror", "lounge"] as CameraPreset[]).map(
                 (presetKey) => {
@@ -684,13 +722,21 @@ export default function VirtualSalonWalkthrough() {
                         setCameraPreset(presetKey);
                         setActiveHotspot(presetKey === "overview" ? null : presetKey);
                       }}
-                      className={`px-3 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer min-h-[36px] ${
+                      className={`relative px-3.5 py-2 text-xs font-semibold rounded-xl transition-colors cursor-pointer min-h-[36px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] ${
                         active
-                          ? "bg-[#D4AF37] text-[#0A0A0A]"
-                          : "text-[#111111]/80 hover:text-[#111111] hover:bg-black/5"
+                          ? "text-[#0A0A0A]"
+                          : "text-[#111111]/75 hover:text-[#111111]"
                       }`}
                     >
-                      {CAMERA_PRESETS[presetKey].label}
+                      {active && (
+                        <motion.span
+                          layoutId="cameraPresetIndicator"
+                          transition={{ type: "spring", stiffness: 350, damping: 30 }}
+                          className="absolute inset-0 bg-[#D4AF37] rounded-xl shadow-[0_2px_10px_rgba(212,175,55,0.3)]"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span className="relative z-10">{CAMERA_PRESETS[presetKey].label}</span>
                     </button>
                   );
                 }
@@ -711,26 +757,39 @@ export default function VirtualSalonWalkthrough() {
         {/* ============================================================
             INTERACTIVE HOTSPOT DRAWER / MODAL OVERLAY
            ============================================================ */}
-        {activeHotspot && (
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={CAMERA_PRESETS[activeHotspot].label}
-            onClick={() => setActiveHotspot(null)}
-            className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
-          >
-            <div
-              dir="rtl"
-              onClick={(e) => e.stopPropagation()}
-              className="w-full sm:max-w-3xl max-h-[86svh] bg-[#FFFFFF] border border-[#D4AF37]/45 rounded-t-2xl sm:rounded-2xl shadow-[0_30px_90px_rgba(0,0,0,0.35)] flex flex-col overflow-hidden"
+        <AnimatePresence>
+          {activeHotspot && (
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-label={CAMERA_PRESETS[activeHotspot].label}
+              onClick={() => setActiveHotspot(null)}
+              initial={prefersReducedMotion ? false : { opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={prefersReducedMotion ? undefined : { opacity: 0 }}
+              transition={{ duration: 0.22 }}
+              className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
             >
+              <motion.div
+                dir="rtl"
+                onClick={(e) => e.stopPropagation()}
+                initial={
+                  prefersReducedMotion
+                    ? false
+                    : { opacity: 0, y: 24, rotateX: 5, scale: 0.97, transformPerspective: 1000 }
+                }
+                animate={{ opacity: 1, y: 0, rotateX: 0, scale: 1 }}
+                exit={prefersReducedMotion ? undefined : { opacity: 0, y: 16, scale: 0.98 }}
+                transition={{ type: "spring", stiffness: 280, damping: 28 }}
+                className="w-full sm:max-w-3xl max-h-[86svh] bg-[#FFFFFF] border border-black/[0.08] rounded-t-2xl sm:rounded-2xl shadow-[0_30px_90px_rgba(0,0,0,0.28)] flex flex-col overflow-hidden"
+              >
               {/* Modal Header */}
-              <div className="px-5 py-4 border-b border-black/10 flex items-center justify-between gap-4 bg-[#FFFFFF]">
+              <div className="px-5 py-4 border-b border-black/[0.08] flex items-center justify-between gap-4 bg-[#FFFFFF]">
                 <div>
                   <p className="text-[11px] font-semibold text-[#9E7711]">
                     {business.name} · محطة تفاعلية ثلاثية الأبعاد
                   </p>
-                  <h2 className="font-serif text-xl sm:text-2xl font-bold text-[#111111] mt-0.5">
+                  <h2 className="font-serif text-xl sm:text-2xl font-bold text-[#111111] mt-0.5 text-balance">
                     {CAMERA_PRESETS[activeHotspot].label}
                   </h2>
                 </div>
@@ -749,7 +808,7 @@ export default function VirtualSalonWalkthrough() {
                 {/* HOTSPOT 1: Barber Chairs -> Services & Pricing + Direct WhatsApp */}
                 {activeHotspot === "chairs" && (
                   <div className="space-y-4">
-                    <div className="flex flex-wrap items-center gap-1.5">
+                    <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl border border-black/[0.08] bg-[#FFFFFF]">
                       {(
                         [
                           { id: "all", label: "الكل" },
@@ -758,37 +817,48 @@ export default function VirtualSalonWalkthrough() {
                           { id: "beard", label: "لحية" },
                           { id: "shaves", label: "منشفة ساخنة" },
                         ] as { id: "all" | ServiceCategory; label: string }[]
-                      ).map((cat) => (
-                        <button
-                          key={cat.id}
-                          type="button"
-                          onClick={() => setServiceFilter(cat.id)}
-                          className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
-                            serviceFilter === cat.id
-                              ? "bg-[#D4AF37] text-[#0A0A0A]"
-                              : "bg-black/5 text-[#111111]/75 hover:bg-black/10"
-                          }`}
-                        >
-                          {cat.label}
-                        </button>
-                      ))}
+                      ).map((cat) => {
+                        const isCatActive = serviceFilter === cat.id;
+                        return (
+                          <button
+                            key={cat.id}
+                            type="button"
+                            onClick={() => setServiceFilter(cat.id)}
+                            className={`relative px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
+                              isCatActive
+                                ? "text-[#0A0A0A]"
+                                : "text-[#111111]/70 hover:text-[#111111]"
+                            }`}
+                          >
+                            {isCatActive && (
+                              <motion.span
+                                layoutId="hotspotServiceFilter"
+                                transition={{ type: "spring", stiffness: 360, damping: 32 }}
+                                className="absolute inset-0 bg-[#D4AF37] rounded-lg"
+                                aria-hidden="true"
+                              />
+                            )}
+                            <span className="relative z-10">{cat.label}</span>
+                          </button>
+                        );
+                      })}
                     </div>
 
-                    <div className="divide-y divide-black/10 border border-black/10 rounded-xl bg-[#FFFFFF]">
+                    <div className="divide-y divide-black/[0.08] border border-black/[0.08] rounded-2xl bg-[#FFFFFF] overflow-hidden">
                       {filteredModalServices.map((item) => {
                         const price = getServicePriceDisplay(item);
                         return (
                           <div
                             key={item.id}
-                            className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                            className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-black/[0.015] transition-colors"
                           >
                             <div className="space-y-1">
                               <div className="flex flex-wrap items-center gap-2">
-                                <h3 className="text-sm sm:text-base font-bold text-[#111111]">
+                                <h3 className="text-sm sm:text-base font-bold text-[#111111] text-balance">
                                   {item.name}
                                 </h3>
                                 <span className="text-[11px] font-semibold text-[#9E7711]">
-                                  · {item.duration}
+                                  · {item.categoryLabel}
                                 </span>
                               </div>
                               <p className="text-xs text-[#111111]/65 leading-relaxed">
@@ -796,18 +866,36 @@ export default function VirtualSalonWalkthrough() {
                               </p>
                             </div>
 
-                            <div className="flex items-center justify-between sm:justify-end gap-4 shrink-0">
-                              <div className="sm:text-end tabular-nums">
-                                <span
-                                  dir={price.isConsultation ? "rtl" : "ltr"}
-                                  className="font-mono text-sm sm:text-base font-bold text-[#9E7711] block"
-                                >
-                                  {price.primary}
-                                </span>
-                                {price.secondary && (
-                                  <span className="text-[11px] text-[#111111]/55 block">
-                                    {price.secondary}
+                            <div className="flex flex-wrap items-center justify-between sm:justify-end gap-3 sm:gap-4 shrink-0">
+                              <div className="flex flex-wrap items-center gap-2.5">
+                                <div className="sm:text-end tabular-nums">
+                                  <span
+                                    dir={price.isConsultation ? "rtl" : "ltr"}
+                                    className="font-mono text-sm sm:text-base font-bold text-[#9E7711] block"
+                                  >
+                                    {price.primary}
                                   </span>
+                                  {price.secondary && (
+                                    <span className="text-[11px] text-[#111111]/55 block">
+                                      {price.secondary}
+                                    </span>
+                                  )}
+                                </div>
+
+                                {item.duration?.trim() && (
+                                  <>
+                                    <span aria-hidden="true" className="w-px h-3.5 bg-black/15 shrink-0" />
+                                    <span
+                                      aria-label={`المدة التقديرية: ${item.duration}`}
+                                      className="inline-flex items-center gap-1 text-[11px] sm:text-xs font-medium text-[#111111]/75 tabular-nums whitespace-nowrap"
+                                    >
+                                      <Clock
+                                        className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#9E7711] shrink-0"
+                                        aria-hidden="true"
+                                      />
+                                      <span>{item.duration}</span>
+                                    </span>
+                                  </>
                                 )}
                               </div>
 
@@ -836,29 +924,33 @@ export default function VirtualSalonWalkthrough() {
                       حلاقة دقيقة ونظافة كاملة.
                     </p>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      {tools.map((tool) => (
-                        <div
+                      {tools.map((tool, index) => (
+                        <Tilt3DCard
                           key={tool.id}
-                          className="p-4 rounded-xl bg-[#FFFFFF] border border-black/10 shadow-[0_8px_24px_rgba(0,0,0,0.06)] space-y-2.5 transition-transform duration-200 hover:-translate-y-0.5"
+                          maxTilt={8}
+                          glowOpacity={0.2}
+                          className="p-4 rounded-2xl bg-[#FFFFFF] border border-black/[0.08] hover:border-[#D4AF37]/60 shadow-[0_10px_32px_rgba(0,0,0,0.04)] space-y-2.5"
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <div className="w-9 h-9 rounded-lg bg-[#FFFFFF] border border-black/10 flex items-center justify-center">
-                              {renderToolIcon(tool.iconKey)}
-                            </div>
+                            <FloatingTool3D phaseDelay={index * 0.6}>
+                              <div className="w-10 h-10 rounded-xl bg-[#FFFFFF] border border-[#D4AF37]/30 shadow-[0_4px_12px_rgba(212,175,55,0.15)] flex items-center justify-center">
+                                {renderToolIcon(tool.iconKey)}
+                              </div>
+                            </FloatingTool3D>
                             <span dir="ltr" className="text-[11px] font-mono text-[#111111]/55">
                               {tool.subtitle}
                             </span>
                           </div>
-                          <h3 className="font-serif text-base font-bold text-[#111111]">
+                          <h3 className="font-serif text-base font-bold text-[#111111] text-balance">
                             {tool.title}
                           </h3>
                           <p className="text-xs text-[#111111]/65 leading-relaxed">
                             {tool.description}
                           </p>
-                          <p className="pt-2 border-t border-black/10 text-[11px] font-semibold text-[#9E7711]">
+                          <p className="pt-2 border-t border-black/[0.08] text-[11px] font-semibold text-[#9E7711]">
                             {tool.specLabel}
                           </p>
-                        </div>
+                        </Tilt3DCard>
                       ))}
                     </div>
                   </div>
@@ -960,10 +1052,10 @@ export default function VirtualSalonWalkthrough() {
                         <p className="text-xs text-[#111111]/70">
                           <span
                             className={
-                              business.isOpen ? "text-[#9E7711] font-semibold" : "text-amber-700 font-semibold"
+                              openStatus.isOpenToday ? "text-[#9E7711] font-semibold" : "text-amber-700 font-semibold"
                             }
                           >
-                            {business.isOpen ? "مفتوح الآن" : "مغلق حالياً"}
+                            {openStatus.statusLabel}
                           </span>{" "}
                           · {business.hoursStatusText}
                         </p>
@@ -1008,9 +1100,10 @@ export default function VirtualSalonWalkthrough() {
                   </div>
                 )}
               </div>
-            </div>
-          </div>
+            </motion.div>
+          </motion.div>
         )}
+        </AnimatePresence>
       </div>
     </section>
   );

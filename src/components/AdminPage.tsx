@@ -278,7 +278,7 @@ export default function AdminPage() {
     <div
       dir="rtl"
       lang="ar"
-      className="min-h-screen bg-[#FFFFFF] text-[#111111] font-sans flex flex-col"
+      className="min-h-screen bg-transparent text-[#111111] font-sans flex flex-col"
     >
       {/* Top Admin Bar */}
       <header className="sticky top-0 z-40 bg-[#FFFFFF]/95 backdrop-blur-md border-b border-[#D4AF37]/25">

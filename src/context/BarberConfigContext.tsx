@@ -70,6 +70,9 @@ function mergeWithDefaults(partial: Partial<BarberSiteConfig> | null): BarberSit
   if (!mergedBusiness.ctaLabel || !mergedBusiness.ctaLabel.trim()) {
     mergedBusiness.ctaLabel = DEFAULT_BARBER_CONFIG.business.ctaLabel;
   }
+  if (mergedBusiness.hoursStatusText === "مفتوح يومياً طوال أيام الأسبوع") {
+    mergedBusiness.hoursStatusText = DEFAULT_BARBER_CONFIG.business.hoursStatusText;
+  }
   return {
     business: mergedBusiness,
     brandImages: { ...DEFAULT_BARBER_CONFIG.brandImages, ...(partial.brandImages || {}) },

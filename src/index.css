@@ -31,6 +31,18 @@ html {
   }
 }
 
+@keyframes barber-pole-spin-3d {
+  0% {
+    transform: rotateY(-8deg) rotateZ(-0.6deg);
+  }
+  50% {
+    transform: rotateY(8deg) rotateZ(0.6deg);
+  }
+  100% {
+    transform: rotateY(-8deg) rotateZ(-0.6deg);
+  }
+}
+
 @layer utilities {
   .gold-gradient-text {
     background: linear-gradient(135deg, #F5F2EC 0%, #E6C575 45%, #D4AF37 100%);
@@ -53,10 +65,24 @@ html {
       #f5f7fa 32px
     );
     background-size: 100% 48px;
-    animation: barber-pole-scroll 1.6s linear infinite;
+    animation: barber-pole-scroll 1.35s linear infinite;
+    will-change: background-position;
+  }
+  .barber-pole-3d {
+    transform-style: preserve-3d;
+    animation: barber-pole-spin-3d 4.8s ease-in-out infinite;
+    will-change: transform;
   }
   .preserve-3d {
     transform-style: preserve-3d;
+  }
+  .gpu-3d {
+    transform-style: preserve-3d;
+    backface-visibility: hidden;
+    will-change: transform;
+  }
+  .text-balance {
+    text-wrap: balance;
   }
 }
 
