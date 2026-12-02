@@ -1,0 +1,6 @@
+{
+  "name": "Ahmad Hassan Barber",
+  "description": "Premium luxury barber shop app for Ahmad Hassan Barber in Jadra, Lebanese Chouf. Features AI Booking agents, loyalty cards, VIP retention tools, and direct business channels.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
