@@ -7,6 +7,35 @@ import {
   useSpring,
 } from "motion/react";
 
+/**
+ * Tracks live screen devicePixelRatio (1x, 2x Retina, 3x/4K HiDPI) so 3D perspective
+ * depth, hairline borders, and studio lighting scale sharply on 4K displays.
+ */
+export function useDevicePixelRatio(): number {
+  const [dpr, setDpr] = useState<number>(() =>
+    typeof window !== "undefined" ? Math.min(4, Math.max(1, window.devicePixelRatio || 1)) : 1
+  );
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    let mq: MediaQueryList | null = null;
+    const update = () => {
+      setDpr(Math.min(4, Math.max(1, window.devicePixelRatio || 1)));
+      if (mq) {
+        mq.removeEventListener("change", update);
+      }
+      mq = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+      mq.addEventListener("change", update);
+    };
+    update();
+    return () => {
+      if (mq) mq.removeEventListener("change", update);
+    };
+  }, []);
+
+  return dpr;
+}
+
 interface DepthReveal3DProps {
   key?: React.Key;
   children: React.ReactNode;
@@ -19,7 +48,7 @@ interface DepthReveal3DProps {
 }
 
 /**
- * 2027 physics-driven 3D depth reveal: springs cleanly from Z-depth and
+ * 4K-calibrated physics-driven 3D depth reveal: springs cleanly from Z-depth and
  * subtle X-axis perspective tilt into resting alignment.
  */
 export function DepthReveal3D({
@@ -28,10 +57,12 @@ export function DepthReveal3D({
   delay = 0,
   yOffset = 22,
   rotateXDeg = 6,
-  scaleFrom = 0.965,
+  scaleFrom = 0.968,
   amount = 0.12,
 }: DepthReveal3DProps) {
   const prefersReducedMotion = useReducedMotion();
+  const dpr = useDevicePixelRatio();
+  const perspectivePx = dpr >= 2 ? 1500 : 1150;
 
   return (
     <motion.div
@@ -43,7 +74,7 @@ export function DepthReveal3D({
               y: yOffset,
               rotateX: rotateXDeg,
               scale: scaleFrom,
-              transformPerspective: 1150,
+              transformPerspective: perspectivePx,
             }
       }
       whileInView={{
@@ -58,9 +89,9 @@ export function DepthReveal3D({
           ? { duration: 0 }
           : {
               type: "spring",
-              stiffness: 210,
+              stiffness: 215,
               damping: 26,
-              mass: 0.78,
+              mass: 0.76,
               delay,
             }
       }
@@ -82,9 +113,8 @@ interface Tilt3DCardProps {
 }
 
 /**
- * 2027 tactile 3D perspective surface with GPU-accelerated spring tilt,
- * pointer-tracked specular light sheen, diagonal sweep on hover,
- * and refined elevation shadow.
+ * High-DPI 3D perspective surface with DPR-calibrated Z-perspective, GPU-accelerated
+ * spring tilt, soft studio spotlight sheen, and crisp sub-pixel metallic edge highlights.
  */
 export function Tilt3DCard({
   children,
@@ -95,6 +125,7 @@ export function Tilt3DCard({
 }: Tilt3DCardProps) {
   const cardRef = useRef<HTMLDivElement | null>(null);
   const prefersReducedMotion = useReducedMotion();
+  const dpr = useDevicePixelRatio();
   const [isCoarsePointer, setIsCoarsePointer] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
 
@@ -118,9 +149,11 @@ export function Tilt3DCard({
   const glowX = useSpring(rawGlowX, { stiffness: 230, damping: 26 });
   const glowY = useSpring(rawGlowY, { stiffness: 230, damping: 26 });
 
-  const specularBg = useMotionTemplate`radial-gradient(circle 250px at ${glowX}% ${glowY}%, rgba(212, 175, 55, ${glowOpacity}), rgba(255, 255, 255, 0.24) 40%, transparent 72%)`;
+  const spotRadius = dpr >= 2 ? 290 : 250;
+  const specularBg = useMotionTemplate`radial-gradient(circle ${spotRadius}px at ${glowX}% ${glowY}%, rgba(212, 175, 55, ${glowOpacity}), rgba(255, 255, 255, 0.28) 38%, transparent 72%)`;
 
   const disableTilt = Boolean(prefersReducedMotion || isCoarsePointer);
+  const perspectivePx = dpr >= 2 ? 1450 : 1100;
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (disableTilt || !cardRef.current || e.pointerType === "touch") return;
@@ -160,7 +193,7 @@ export function Tilt3DCard({
         disableTilt
           ? undefined
           : {
-              transformPerspective: 1100,
+              transformPerspective: perspectivePx,
               rotateX,
               rotateY,
               transformStyle: "preserve-3d",
@@ -169,13 +202,13 @@ export function Tilt3DCard({
       }
       className={`relative transition-shadow duration-300 ${
         enableHoverLift && isHovered
-          ? "shadow-[0_18px_46px_rgba(0,0,0,0.085),0_0_0_1px_rgba(212,175,55,0.38)]"
+          ? "shadow-[0_22px_54px_rgba(0,0,0,0.09),0_0_0_1px_rgba(212,175,55,0.44),inset_0_1px_0_rgba(255,255,255,0.9)]"
           : ""
       } ${className}`}
     >
       {children}
 
-      {/* Soft dynamic specular highlight + subtle brushed sheen */}
+      {/* Soft 4K studio spotlight + subtle metallic sheen */}
       {!disableTilt && (
         <motion.div
           aria-hidden="true"
@@ -197,7 +230,7 @@ interface FloatingTool3DProps {
 }
 
 /**
- * Gentle GPU-accelerated idle 3D float & micro-sway for barber tool renders.
+ * Gentle GPU-accelerated idle 3D float & micro-sway for 4K vector barber tool renders.
  */
 export function FloatingTool3D({
   children,
@@ -205,6 +238,7 @@ export function FloatingTool3D({
   className = "",
 }: FloatingTool3DProps) {
   const prefersReducedMotion = useReducedMotion();
+  const dpr = useDevicePixelRatio();
 
   if (prefersReducedMotion) {
     return <div className={className}>{children}</div>;
@@ -213,8 +247,8 @@ export function FloatingTool3D({
   return (
     <motion.div
       animate={{
-        y: [0, -4.5, 0],
-        rotateY: [-5, 5, -5],
+        y: [0, -5, 0],
+        rotateY: [-6, 6, -6],
         rotateZ: [-1.4, 1.4, -1.4],
       }}
       transition={{
@@ -224,7 +258,7 @@ export function FloatingTool3D({
         delay: phaseDelay,
       }}
       style={{
-        transformPerspective: 600,
+        transformPerspective: dpr >= 2 ? 900 : 650,
         transformStyle: "preserve-3d",
         willChange: "transform",
       }}

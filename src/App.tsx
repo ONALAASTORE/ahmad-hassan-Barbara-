@@ -1,6 +1,6 @@
 import React, { useEffect } from "react";
 import { MotionConfig } from "motion/react";
-import Navbar from "./components/Navbar";
+import BarberAhmadHassanHeaderStrip from "./components/BarberAhmadHassanHeaderStrip";
 import VirtualSalonWalkthrough from "./components/VirtualSalonWalkthrough";
 import MenuSection from "./components/MenuSection";
 import ShowcaseSection from "./components/ShowcaseSection";
@@ -33,7 +33,8 @@ function BarberLandingRouter() {
         <img
           src={WEBSITE_BACKGROUND_IMAGE}
           alt=""
-          className="w-full h-full object-cover object-center scale-[1.015]"
+          decoding="async"
+          className="w-full h-full object-cover object-center scale-100"
         />
         <div className="absolute inset-0 bg-gradient-to-b from-[#FFFFFF]/72 via-[#FFFFFF]/66 to-[#FFFFFF]/76" />
       </div>
@@ -44,7 +45,7 @@ function BarberLandingRouter() {
         </div>
       ) : (
         <div dir="rtl" lang="ar" className="relative z-10 min-h-screen flex flex-col">
-          <Navbar />
+          <BarberAhmadHassanHeaderStrip />
           <main className="flex-grow">
             <VirtualSalonWalkthrough />
             <MenuSection />

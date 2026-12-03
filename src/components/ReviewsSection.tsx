@@ -43,7 +43,7 @@ export default function ReviewsSection() {
   return (
     <section
       id="reviews"
-      className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 md:py-24 border-t border-black/[0.08]"
+      className="max-w-7xl 2xl:max-w-[1560px] mx-auto px-4 sm:px-6 lg:px-8 py-16 md:py-24 border-t border-black/[0.08]"
     >
       {/* Header with Adjacent Star Reputation Proof */}
       <DepthReveal3D yOffset={20} rotateXDeg={6}>

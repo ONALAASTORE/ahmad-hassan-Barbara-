@@ -19,6 +19,7 @@ const SESSION_SIGNING_KEY =
 
 const DATA_DIR = path.resolve(process.cwd(), "data");
 const CONFIG_DATA_PATH = path.resolve(DATA_DIR, "barber-site-data.json");
+const GUEST_REVIEWS_PATH = path.resolve(DATA_DIR, "barber-guest-reviews.json");
 const ADMIN_AUTH_PATH = path.resolve(DATA_DIR, "barber-admin-auth.json");
 const UPLOADS_DIR = path.resolve(process.cwd(), "public", "assets", "uploads");
 
@@ -138,6 +139,21 @@ async function writeStoredSiteConfig(data: Record<string, unknown>): Promise<voi
   await fs.writeFile(CONFIG_DATA_PATH, JSON.stringify(data, null, 2), "utf8");
 }
 
+async function readGuestReviews(): Promise<Record<string, unknown>[]> {
+  try {
+    const raw = await fs.readFile(GUEST_REVIEWS_PATH, "utf8");
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+async function writeGuestReviews(reviews: Record<string, unknown>[]): Promise<void> {
+  await fs.mkdir(DATA_DIR, { recursive: true });
+  await fs.writeFile(GUEST_REVIEWS_PATH, JSON.stringify(reviews, null, 2), "utf8");
+}
+
 function isSafeString(val: unknown, maxLen = 500): val is string {
   return typeof val === "string" && val.length <= maxLen;
 }
@@ -163,7 +179,8 @@ function sanitizeConfigUrl(url: unknown): string {
 // ----------------------------------------------------------------------------
 app.get("/api/config", async (_req, res) => {
   const saved = await readStoredSiteConfig();
-  return res.json({ config: saved });
+  const guestReviews = saved ? [] : await readGuestReviews();
+  return res.json({ config: saved, guestReviews });
 });
 
 app.put("/api/config", requireAdmin, async (req, res) => {
@@ -244,6 +261,7 @@ app.put("/api/config", requireAdmin, async (req, res) => {
     };
 
     await writeStoredSiteConfig(cleanConfig);
+    await fs.rm(GUEST_REVIEWS_PATH, { force: true });
     return res.json({ ok: true, config: cleanConfig });
   } catch (error) {
     console.error("Failed to save site config:", error);
@@ -254,6 +272,7 @@ app.put("/api/config", requireAdmin, async (req, res) => {
 app.post("/api/config/reset", requireAdmin, async (_req, res) => {
   try {
     await fs.rm(CONFIG_DATA_PATH, { force: true });
+    await fs.rm(GUEST_REVIEWS_PATH, { force: true });
     return res.json({ ok: true });
   } catch (error) {
     console.error("Failed to reset site config:", error);
@@ -287,6 +306,9 @@ app.post("/api/reviews", async (req, res) => {
     if (existing && Array.isArray(existing.reviews)) {
       existing.reviews = [newReview, ...existing.reviews.slice(0, 99)];
       await writeStoredSiteConfig(existing);
+    } else {
+      const existingGuest = await readGuestReviews();
+      await writeGuestReviews([newReview, ...existingGuest.slice(0, 99)]);
     }
 
     return res.json({ ok: true, review: newReview });
@@ -511,9 +533,17 @@ app.post("/api/admin/insights", requireAdmin, async (req, res) => {
 });
 
 // ----------------------------------------------------------------------------
-// 3. Vite development middleware setup OR production static server
+// 3. Static uploads + Vite development middleware OR production static server
 // ----------------------------------------------------------------------------
 async function boot() {
+  // Always serve uploaded images directly from UPLOADS_DIR in both dev and production
+  app.use("/assets/uploads", express.static(UPLOADS_DIR));
+
+  // Return clean JSON 404 for unknown /api routes instead of falling through to SPA HTML
+  app.use("/api", (_req, res) => {
+    res.status(404).json({ error: "API route not found." });
+  });
+
   if (process.env.NODE_ENV !== "production") {
     console.log("Starting Express backend in DEVELOPMENT mode with Vite sync...");
     const vite = await createViteServer({
@@ -524,7 +554,9 @@ async function boot() {
   } else {
     console.log("Starting Express backend in PRODUCTION mode...");
     const distPath = path.join(process.cwd(), "dist");
+    const publicPath = path.join(process.cwd(), "public");
     app.use(express.static(distPath));
+    app.use(express.static(publicPath));
     app.get("*", (_req, res) => {
       res.sendFile(path.join(distPath, "index.html"));
     });

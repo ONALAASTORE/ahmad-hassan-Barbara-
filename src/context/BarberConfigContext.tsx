@@ -138,17 +138,40 @@ export function BarberConfigProvider({ children }: { children: React.ReactNode }
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  // Load persisted site config from server on mount
+  // Load persisted site config (or guest reviews) from server on mount
   useEffect(() => {
     let active = true;
     fetch("/api/config")
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (!active || !data?.config) return;
-        const merged = mergeWithDefaults(data.config);
-        setConfig(merged);
+        if (!active || !data) return;
+        if (data.config) {
+          const merged = mergeWithDefaults(data.config);
+          setConfig(merged);
+          try {
+            localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(merged));
+          } catch {
+            // Ignore storage quota errors
+          }
+          return;
+        }
+        const guestReviews = Array.isArray(data.guestReviews)
+          ? (data.guestReviews as ClientReview[])
+          : [];
+        const baseConfig: BarberSiteConfig =
+          guestReviews.length > 0
+            ? {
+                ...DEFAULT_BARBER_CONFIG,
+                reviews: [...guestReviews, ...DEFAULT_BARBER_CONFIG.reviews],
+              }
+            : DEFAULT_BARBER_CONFIG;
+        setConfig(baseConfig);
         try {
-          localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(merged));
+          if (guestReviews.length > 0) {
+            localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(baseConfig));
+          } else {
+            localStorage.removeItem(CONFIG_STORAGE_KEY);
+          }
         } catch {
           // Ignore storage quota errors
         }

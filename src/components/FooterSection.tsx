@@ -41,7 +41,7 @@ export default function FooterSection() {
       id="location"
       className="border-t border-black/[0.08] bg-transparent pt-16 md:pt-24 pb-24"
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="max-w-7xl 2xl:max-w-[1560px] mx-auto px-4 sm:px-6 lg:px-8">
         {/* Section Heading */}
         <DepthReveal3D yOffset={20} rotateXDeg={6}>
           <div className="space-y-2.5 max-w-2xl mb-12 bg-[#FFFFFF]/88 backdrop-blur-md border border-black/[0.08] rounded-2xl px-6 py-5 shadow-[0_10px_32px_rgba(0,0,0,0.04)]">
@@ -203,6 +203,7 @@ export default function FooterSection() {
             <img
               src={sanitizeImageSrc(brandImages.logo)}
               alt={business.name}
+              decoding="async"
               referrerPolicy="no-referrer"
               className="w-8 h-8 rounded object-cover object-top border border-black/10"
             />

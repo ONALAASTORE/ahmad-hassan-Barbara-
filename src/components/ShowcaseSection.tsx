@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ArrowUpLeft, Check, Instagram, MessageCircle, Scissors, Share2, X } from "lucide-react";
 import {
@@ -17,6 +17,15 @@ export default function ShowcaseSection() {
   const { config } = useBarberConfig();
   const { business, brandImages, gallery } = config;
   const prefersReducedMotion = useReducedMotion();
+
+  useEffect(() => {
+    if (!selectedItem) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSelectedItem(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selectedItem]);
 
   const easeOutCurve = [0.22, 1, 0.36, 1] as const;
 
@@ -48,7 +57,7 @@ export default function ShowcaseSection() {
   return (
     <section
       id="gallery"
-      className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 md:py-24 border-t border-black/[0.08]"
+      className="max-w-7xl 2xl:max-w-[1560px] mx-auto px-4 sm:px-6 lg:px-8 py-16 md:py-24 border-t border-black/[0.08]"
     >
       {/* Section Header */}
       <DepthReveal3D yOffset={20} rotateXDeg={6}>
@@ -98,6 +107,7 @@ export default function ShowcaseSection() {
               <img
                 src={sanitizeImageSrc(brandImages.logo)}
                 alt={`حساب إنستغرام ${business.handle}`}
+                decoding="async"
                 referrerPolicy="no-referrer"
                 className="w-14 h-14 rounded-full object-cover object-top"
               />
@@ -165,6 +175,7 @@ export default function ShowcaseSection() {
                 <img
                   src={sanitizeImageSrc(item.image)}
                   alt={item.title}
+                  decoding="async"
                   referrerPolicy="no-referrer"
                   onError={() =>
                     setFailedImages((prev) => ({ ...prev, [item.id]: true }))
@@ -259,6 +270,7 @@ export default function ShowcaseSection() {
               <img
                 src={sanitizeImageSrc(selectedItem.image)}
                 alt={selectedItem.title}
+                decoding="async"
                 referrerPolicy="no-referrer"
                 className="w-full h-full max-h-[75vh] object-contain transition-transform duration-300 group-hover:scale-[1.01]"
               />

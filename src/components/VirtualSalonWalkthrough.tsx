@@ -7,14 +7,11 @@ import {
   Clock,
   Compass,
   DoorOpen,
-  Feather,
   Instagram,
   MapPin,
   MessageCircle,
   Phone,
   RotateCcw,
-  Scissors,
-  SlidersHorizontal,
   Sparkles,
   Star,
   Store,
@@ -28,10 +25,10 @@ import {
   sanitizeExternalUrl,
   sanitizeImageSrc,
   ServiceCategory,
-  ToolIconKey,
 } from "../config/barberConfig";
 import { useBarberConfig } from "../context/BarberConfigContext";
-import { FloatingTool3D, Tilt3DCard } from "./Motion3D";
+import BarberTool3DRender from "./BarberTool3DRender";
+import { FloatingTool3D, Tilt3DCard, useDevicePixelRatio } from "./Motion3D";
 
 type SceneMode = "exterior" | "interior";
 type HotspotId = "chairs" | "shelf" | "mirror" | "lounge";
@@ -89,23 +86,11 @@ const HOTSPOTS: {
   },
 ];
 
-function renderToolIcon(iconKey: ToolIconKey) {
-  switch (iconKey) {
-    case "clippers":
-      return <SlidersHorizontal className="w-5 h-5 text-[#D4AF37]" aria-hidden="true" />;
-    case "shears":
-      return <Scissors className="w-5 h-5 text-[#D4AF37]" aria-hidden="true" />;
-    case "razor":
-      return <Feather className="w-5 h-5 text-[#D4AF37]" aria-hidden="true" />;
-    case "styling":
-      return <Sparkles className="w-5 h-5 text-[#D4AF37]" aria-hidden="true" />;
-  }
-}
-
 export default function VirtualSalonWalkthrough() {
   const { config } = useBarberConfig();
   const { business, brandImages, services, tools, gallery, reviews } = config;
   const openStatus = getSalonOpenStatus(business);
+  const dpr = useDevicePixelRatio();
 
   const [sceneMode, setSceneMode] = useState<SceneMode>("exterior");
   const [doorsOpen, setDoorsOpen] = useState(false);
@@ -311,7 +296,7 @@ export default function VirtualSalonWalkthrough() {
 
   return (
     <section
-      id="top"
+      id="walkthrough"
       ref={trackRef}
       aria-label="تجربة زيارة صالون أحمد حسن ثلاثية الأبعاد"
       className={`relative bg-transparent border-b border-black/[0.08] ${
@@ -325,8 +310,8 @@ export default function VirtualSalonWalkthrough() {
         onTouchMove={handleTouchMove}
         onTouchEnd={handlePointerLeave}
         onPointerLeave={handlePointerLeave}
-        className="sticky top-16 h-[calc(100svh-4rem)] min-h-[580px] w-full overflow-hidden flex flex-col justify-between select-none"
-        style={{ perspective: "1500px" }}
+        className="sticky top-[4.5rem] h-[calc(100svh-4.5rem)] min-h-[560px] w-full overflow-hidden flex flex-col justify-between select-none"
+        style={{ perspective: dpr >= 2 ? "1800px" : "1500px" }}
       >
         {/* Subtle electric blue & gold architectural ambient glow over the website salon background */}
         <div
@@ -345,7 +330,7 @@ export default function VirtualSalonWalkthrough() {
               : "opacity-0 pointer-events-none z-0"
           }`}
         >
-          <div className="relative h-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 flex flex-col lg:grid lg:grid-cols-12 items-center justify-center gap-6 lg:gap-10">
+          <div className="relative h-full max-w-7xl 2xl:max-w-[1560px] mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 flex flex-col lg:grid lg:grid-cols-12 items-center justify-center gap-6 lg:gap-10">
             {/* Editorial Welcome & Entry CTA Column */}
             <div className="lg:col-span-6 w-full space-y-4 sm:space-y-5 z-20 text-center lg:text-start bg-[#FFFFFF]/88 backdrop-blur-md border border-black/[0.08] rounded-2xl p-5 sm:p-8 shadow-[0_16px_48px_rgba(0,0,0,0.06)]">
               <div className="inline-flex items-center gap-2 text-xs font-medium text-[#9E7711]">
@@ -357,9 +342,9 @@ export default function VirtualSalonWalkthrough() {
               </div>
 
               <div className="space-y-2">
-                <h1 className="font-serif text-3xl sm:text-5xl lg:text-6xl font-bold leading-[1.12] tracking-tight text-[#111111] text-balance">
+                <h2 className="font-serif text-3xl sm:text-5xl lg:text-6xl font-bold leading-[1.12] tracking-tight text-[#111111] text-balance">
                   {business.name}
-                </h1>
+                </h2>
                 <p
                   dir="ltr"
                   className="text-sm sm:text-base font-mono tracking-wider text-[#9E7711] uppercase font-semibold"
@@ -434,7 +419,7 @@ export default function VirtualSalonWalkthrough() {
                 }}
                 aria-label="الواجهة الخارجية لصالون أحمد حسن — اضغط للدخول إلى الصالون"
                 className="relative h-[44svh] sm:h-[62svh] lg:h-[74svh] aspect-[499/1080] max-w-full cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] rounded-2xl"
-                style={{ perspective: "1200px" }}
+                style={{ perspective: dpr >= 2 ? "1600px" : "1250px" }}
               >
                 {/* Electric Blue & Gold Ground Halo beneath storefront */}
                 <div
@@ -452,6 +437,7 @@ export default function VirtualSalonWalkthrough() {
                   <img
                     src={sanitizeImageSrc(brandImages.storefrontExterior)}
                     alt={`واجهة ${business.name} في ${business.locationLabel}`}
+                    decoding="async"
                     referrerPolicy="no-referrer"
                     className="w-full h-full object-cover"
                   />
@@ -510,6 +496,7 @@ export default function VirtualSalonWalkthrough() {
                       src={sanitizeImageSrc(brandImages.salonInterior)}
                       alt=""
                       aria-hidden="true"
+                      decoding="async"
                       referrerPolicy="no-referrer"
                       className="absolute inset-0 w-full h-full object-cover transition-opacity duration-500"
                       style={{
@@ -584,7 +571,7 @@ export default function VirtualSalonWalkthrough() {
           }`}
         >
           {/* Top Scene HUD Bar */}
-          <div className="relative z-30 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-3 sm:pt-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="relative z-30 max-w-7xl 2xl:max-w-[1560px] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-3 sm:pt-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 bg-[#FFFFFF]/95 border border-[#D4AF37]/40 backdrop-blur-md rounded-xl px-3.5 py-2 shadow-sm">
               <Sparkles className="w-4 h-4 text-[#D4AF37] shrink-0" aria-hidden="true" />
               <div>
@@ -626,8 +613,8 @@ export default function VirtualSalonWalkthrough() {
           {/* Center Aspect-Locked 3D Interior Canvas (Exact 1080:499 panoramic photo + calibrated hotspots) */}
           <div className="relative z-20 flex-1 flex items-center justify-center px-3 sm:px-6 lg:px-8 py-2 overflow-hidden">
             <div
-              className="relative w-full max-w-6xl aspect-[1080/499] max-h-[62svh] rounded-2xl overflow-hidden border border-[#D4AF37]/30 shadow-[0_30px_90px_rgba(0,0,0,0.95),0_0_50px_rgba(37,99,235,0.18)] bg-[#0A0A0D]"
-              style={{ perspective: "1400px" }}
+              className="relative w-full max-w-6xl 2xl:max-w-7xl aspect-[1080/499] max-h-[62svh] rounded-2xl overflow-hidden border border-[#D4AF37]/30 shadow-[0_30px_90px_rgba(0,0,0,0.95),0_0_50px_rgba(37,99,235,0.18)] bg-[#0A0A0D]"
+              style={{ perspective: dpr >= 2 ? "1700px" : "1400px" }}
             >
               {/* Camera Pan / Zoom / 3D Parallax Transform Layer */}
               <div
@@ -639,6 +626,7 @@ export default function VirtualSalonWalkthrough() {
                 <img
                   src={sanitizeImageSrc(brandImages.salonInterior)}
                   alt={`داخل ${business.name} — الكراسي الذهبية والرفوف الرخامية`}
+                  decoding="async"
                   referrerPolicy="no-referrer"
                   className="w-full h-full object-cover"
                 />
@@ -705,7 +693,7 @@ export default function VirtualSalonWalkthrough() {
           </div>
 
           {/* Bottom Interactive Camera Angle & Station Switcher Bar */}
-          <div className="relative z-30 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pb-3 sm:pb-5 flex flex-col sm:flex-row items-center justify-between gap-3">
+          <div className="relative z-30 max-w-7xl 2xl:max-w-[1560px] w-full mx-auto px-4 sm:px-6 lg:px-8 pb-3 sm:pb-5 flex flex-col sm:flex-row items-center justify-between gap-3">
             <div
               role="toolbar"
               aria-label="محطات وزوايا الكاميرا داخل الصالون"
@@ -931,13 +919,11 @@ export default function VirtualSalonWalkthrough() {
                           glowOpacity={0.2}
                           className="p-4 rounded-2xl bg-[#FFFFFF] border border-black/[0.08] hover:border-[#D4AF37]/60 shadow-[0_10px_32px_rgba(0,0,0,0.04)] space-y-2.5"
                         >
-                          <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center justify-between gap-3">
                             <FloatingTool3D phaseDelay={index * 0.6}>
-                              <div className="w-10 h-10 rounded-xl bg-[#FFFFFF] border border-[#D4AF37]/30 shadow-[0_4px_12px_rgba(212,175,55,0.15)] flex items-center justify-center">
-                                {renderToolIcon(tool.iconKey)}
-                              </div>
+                              <BarberTool3DRender iconKey={tool.iconKey} size="sm" />
                             </FloatingTool3D>
-                            <span dir="ltr" className="text-[11px] font-mono text-[#111111]/55">
+                            <span dir="ltr" className="text-[11px] font-mono text-[#9E7711] font-semibold">
                               {tool.subtitle}
                             </span>
                           </div>
@@ -1003,6 +989,7 @@ export default function VirtualSalonWalkthrough() {
                           <img
                             src={sanitizeImageSrc(item.image)}
                             alt={item.title}
+                            decoding="async"
                             referrerPolicy="no-referrer"
                             className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-105"
                           />

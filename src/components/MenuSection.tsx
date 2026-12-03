@@ -1,14 +1,14 @@
 import React, { useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
-import { ArrowUpLeft, Clock, Feather, Scissors, SlidersHorizontal, Sparkles } from "lucide-react";
+import { ArrowUpLeft, Clock, Scissors } from "lucide-react";
 import {
   buildServiceWhatsAppUrl,
   getServicePriceDisplay,
   sanitizeImageSrc,
   ServiceCategory,
-  ToolIconKey,
 } from "../config/barberConfig";
 import { useBarberConfig } from "../context/BarberConfigContext";
+import BarberTool3DRender from "./BarberTool3DRender";
 import { DepthReveal3D, FloatingTool3D, Tilt3DCard } from "./Motion3D";
 
 type FilterOption = "all" | ServiceCategory;
@@ -20,19 +20,6 @@ const FILTER_TABS: { id: FilterOption; label: string }[] = [
   { id: "beard", label: "العناية باللحية" },
   { id: "shaves", label: "المنشفة الساخنة" },
 ];
-
-function renderToolIcon(iconKey: ToolIconKey) {
-  switch (iconKey) {
-    case "clippers":
-      return <SlidersHorizontal className="w-5 h-5 text-[#D4AF37]" aria-hidden="true" />;
-    case "shears":
-      return <Scissors className="w-5 h-5 text-[#D4AF37]" aria-hidden="true" />;
-    case "razor":
-      return <Feather className="w-5 h-5 text-[#D4AF37]" aria-hidden="true" />;
-    case "styling":
-      return <Sparkles className="w-5 h-5 text-[#D4AF37]" aria-hidden="true" />;
-  }
-}
 
 export default function MenuSection() {
   const [activeFilter, setActiveFilter] = useState<FilterOption>("all");
@@ -55,7 +42,7 @@ export default function MenuSection() {
   return (
     <section
       id="services"
-      className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 md:py-24 border-t border-black/[0.08]"
+      className="max-w-7xl 2xl:max-w-[1560px] mx-auto px-4 sm:px-6 lg:px-8 py-16 md:py-24 border-t border-black/[0.08]"
     >
       {/* Section Header */}
       <DepthReveal3D yOffset={20} rotateXDeg={6}>
@@ -131,6 +118,7 @@ export default function MenuSection() {
                         <img
                           src={sanitizeImageSrc(item.featuredImage)}
                           alt={item.name}
+                          decoding="async"
                           referrerPolicy="no-referrer"
                           onError={() =>
                             setFailedImages((prev) => ({ ...prev, [item.id]: true }))
@@ -322,23 +310,19 @@ export default function MenuSection() {
                   glowOpacity={0.2}
                   className="h-full bg-[#FFFFFF]/94 backdrop-blur-md border border-black/[0.08] hover:border-[#D4AF37]/60 rounded-2xl p-5 flex flex-col justify-between gap-4 shadow-[0_10px_32px_rgba(0,0,0,0.05)]"
                 >
-                  <div className="space-y-3 preserve-3d">
-                    <div className="flex items-center justify-between gap-2">
-                      <FloatingTool3D phaseDelay={index * 0.65}>
-                        <div className="w-11 h-11 rounded-xl bg-[#FFFFFF] border border-[#D4AF37]/30 shadow-[0_6px_16px_rgba(212,175,55,0.16)] flex items-center justify-center shrink-0">
-                          {renderToolIcon(tool.iconKey)}
-                        </div>
-                      </FloatingTool3D>
-                      <span dir="ltr" className="text-[11px] font-mono text-[#111111]/55">
+                  <div className="space-y-4 preserve-3d">
+                    <FloatingTool3D phaseDelay={index * 0.65} className="w-full">
+                      <BarberTool3DRender iconKey={tool.iconKey} size="lg" />
+                    </FloatingTool3D>
+
+                    <div style={{ transform: "translateZ(18px)" }} className="space-y-1.5">
+                      <span dir="ltr" className="inline-block text-[11px] font-mono text-[#9E7711] font-semibold">
                         {tool.subtitle}
                       </span>
-                    </div>
-
-                    <div>
                       <h4 className="font-serif text-base font-bold text-[#111111] text-balance">
                         {tool.title}
                       </h4>
-                      <p className="text-xs sm:text-sm text-[#111111]/65 leading-relaxed mt-1.5">
+                      <p className="text-xs sm:text-sm text-[#111111]/65 leading-relaxed">
                         {tool.description}
                       </p>
                     </div>

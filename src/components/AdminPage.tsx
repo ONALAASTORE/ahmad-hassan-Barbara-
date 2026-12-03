@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowRight,
@@ -61,14 +61,26 @@ export default function AdminPage() {
   const [isSaving, setIsSaving] = useState(false);
   const [uploadingTarget, setUploadingTarget] = useState<string | null>(null);
   const [copiedExport, setCopiedExport] = useState(false);
+  const noticeTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     setDraft(config);
   }, [config]);
 
+  useEffect(() => {
+    return () => {
+      if (noticeTimerRef.current !== null) {
+        window.clearTimeout(noticeTimerRef.current);
+      }
+    };
+  }, []);
+
   const showNotice = (type: "ok" | "err", text: string) => {
     setSaveMessage({ type, text });
-    setTimeout(() => setSaveMessage(null), 4000);
+    if (noticeTimerRef.current !== null) {
+      window.clearTimeout(noticeTimerRef.current);
+    }
+    noticeTimerRef.current = window.setTimeout(() => setSaveMessage(null), 4000);
   };
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
@@ -831,7 +843,7 @@ export default function AdminPage() {
                               </span>
                               <input
                                 type="file"
-                                accept="image/*"
+                                accept="image/png,image/jpeg,image/webp"
                                 className="sr-only"
                                 onChange={(e) =>
                                   handleImageFileChange(
