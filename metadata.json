@@ -1,6 +1,6 @@
 {
   "name": "Ahmad Hassan Barber",
-  "description": "4K 3D luxury barbershop showcase for Ahmad Hassan Barber (@barber_ahmad_hassan) in Jadra, Mount Lebanon. Features interactive 3D salon walkthrough, L.L. service pricing, Instagram gallery, Google reviews, WhatsApp contact, and a protected Admin Panel.",
-  "requestFramePermissions": [],
+  "description": "8K 3D luxury barbershop showcase for Ahmad Hassan Barber (@barber_ahmad_hassan) in Jadra, Mount Lebanon. Features interactive 3D salon walkthrough, L.L. service pricing, FAQ, Instagram gallery, moderated Google reviews, WhatsApp contact, and a protected Admin Panel.",
+  "requestFramePermissions": ["camera"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

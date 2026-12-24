@@ -1,0 +1,201 @@
+{
+  "entities": {
+    "SiteConfig": {
+      "title": "SiteConfig",
+      "description": "Publicly readable salon configuration document managed by verified admins.",
+      "type": "object",
+      "properties": {
+        "business": {
+          "type": "object",
+          "description": "Core salon profile, hours, WhatsApp contact, map URLs, and rating metadata."
+        },
+        "brandImages": {
+          "type": "object",
+          "description": "Logo, exterior storefront, and salon interior image URLs."
+        },
+        "heroHighlights": {
+          "type": "array",
+          "description": "Three editable highlight cards shown in the hero section."
+        },
+        "workingDays": {
+          "type": "array",
+          "description": "Weekly open/closed schedule for Monday through Sunday."
+        },
+        "faqs": {
+          "type": "array",
+          "description": "Editable Arabic FAQ accordion items."
+        },
+        "services": {
+          "type": "array",
+          "description": "Individual grooming services priced in L.L."
+        },
+        "combos": {
+          "type": "array",
+          "description": "Discounted haircut, beard, and hot towel combo packages priced in L.L."
+        },
+        "tools": {
+          "type": "array",
+          "description": "Professional 3D barber tools and hygiene cards."
+        },
+        "gallery": {
+          "type": "array",
+          "description": "Instagram-linked salon gallery photos with categories and style notes."
+        },
+        "beforeAfter": {
+          "type": "array",
+          "description": "Interactive before and after transformation pairs."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when config was last updated."
+        }
+      },
+      "required": ["business", "brandImages", "services", "tools", "gallery"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Client review submitted publicly as pending and moderated by admin before appearing publicly.",
+      "type": "object",
+      "properties": {
+        "author": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Client display name."
+        },
+        "rating": {
+          "type": "integer",
+          "description": "Star rating between 1 and 5."
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Display date or label."
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "description": "Review comment text."
+        },
+        "source": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Location or source label."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "hidden"],
+          "description": "Moderation status; public creates must be pending."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["author", "rating", "text", "source", "date", "status", "createdAt"]
+    },
+    "Appointment": {
+      "title": "Appointment",
+      "description": "Private client appointment requests containing PII, accessible strictly by admins.",
+      "type": "object",
+      "properties": {
+        "clientName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Client full name."
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Client phone number (PII)."
+        },
+        "serviceName": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Requested service or combo bundle."
+        },
+        "preferredDay": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Preferred day."
+        },
+        "preferredTime": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Preferred time."
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 400,
+          "description": "Optional notes."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "confirmed", "completed", "cancelled"],
+          "description": "Workflow status."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["clientName", "phone", "serviceName", "preferredDay", "preferredTime", "notes", "status", "createdAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Allowlisted admin UID document granting RBAC admin permissions.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Verified Google account email."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"],
+          "description": "Role label."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin was added."
+        }
+      },
+      "required": ["role"]
+    }
+  },
+  "firestore": {
+    "/siteConfig/{configId}": {
+      "schema": { "$ref": "#/entities/SiteConfig" },
+      "description": "Public salon configuration document (main). Readable publicly, writable strictly by verified admins."
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/Review" },
+      "description": "Client reviews collection. Public can read approved reviews and submit new pending reviews; admins moderate all."
+    },
+    "/appointments/{appointmentId}": {
+      "schema": { "$ref": "#/entities/Appointment" },
+      "description": "Private PII appointment logs accessible strictly by verified admins."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Admin role allowlist documents accessible strictly by verified admins."
+    }
+  }
+}

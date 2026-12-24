@@ -1,13 +1,28 @@
-import React, { useState } from "react";
-import { motion, useReducedMotion } from "motion/react";
-import { ArrowUpLeft, Clock, Scissors } from "lucide-react";
+import React, { useMemo, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import {
+  ArrowUpLeft,
+  Check,
+  Clock,
+  Layers,
+  MessageCircle,
+  Plus,
+  Scissors,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
+import {
+  buildBundleWhatsAppUrl,
   buildServiceWhatsAppUrl,
+  ComboPackageItem,
   getServicePriceDisplay,
+  MenuItem,
+  parseLbpNumber,
   sanitizeImageSrc,
   ServiceCategory,
 } from "../config/barberConfig";
 import { useBarberConfig } from "../context/BarberConfigContext";
+import { usePreferences } from "../context/PreferencesContext";
 import BarberTool3DRender from "./BarberTool3DRender";
 import { DepthReveal3D, FloatingTool3D, Tilt3DCard } from "./Motion3D";
 
@@ -24,9 +39,12 @@ const FILTER_TABS: { id: FilterOption; label: string }[] = [
 export default function MenuSection() {
   const [activeFilter, setActiveFilter] = useState<FilterOption>("all");
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+  const [selectedServiceIds, setSelectedServiceIds] = useState<string[]>([]);
+  const [selectedComboIds, setSelectedComboIds] = useState<string[]>([]);
+  const [bundleNote, setBundleNote] = useState("");
   const { config } = useBarberConfig();
-  const { business, services, tools } = config;
-  const prefersReducedMotion = useReducedMotion();
+  const { business, services, combos = [], tools } = config;
+  const { prefersCalmMotion: prefersReducedMotion, playClick, triggerHaptic } = usePreferences();
 
   const visibleItems =
     activeFilter === "all"
@@ -39,10 +57,75 @@ export default function MenuSection() {
       (activeFilter === "all" || item.category === activeFilter)
   );
 
+  const toggleService = (id: string) => {
+    playClick();
+    triggerHaptic(6);
+    setSelectedServiceIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const toggleCombo = (id: string) => {
+    playClick();
+    triggerHaptic(8);
+    setSelectedComboIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const clearBundle = () => {
+    playClick();
+    setSelectedServiceIds([]);
+    setSelectedComboIds([]);
+    setBundleNote("");
+  };
+
+  const bundleSummary = useMemo(() => {
+    const pickedCombos: ComboPackageItem[] = combos.filter((c) =>
+      selectedComboIds.includes(c.id)
+    );
+    const pickedServices: MenuItem[] = services.filter((s) =>
+      selectedServiceIds.includes(s.id)
+    );
+
+    const labels: { name: string; price: string }[] = [];
+    let totalLbp = 0;
+    let hasPlus = false;
+
+    for (const c of pickedCombos) {
+      totalLbp += parseLbpNumber(c.comboPriceLbp);
+      if (c.comboPriceLbp.includes("+")) hasPlus = true;
+      labels.push({ name: c.name, price: c.comboPriceLbp });
+    }
+
+    for (const s of pickedServices) {
+      const priceInfo = getServicePriceDisplay(s);
+      if (priceInfo.isConsultation) {
+        hasPlus = true;
+        labels.push({ name: s.name, price: priceInfo.primary });
+      } else {
+        totalLbp += parseLbpNumber(s.priceLbp);
+        if (s.priceLbp.includes("+")) hasPlus = true;
+        labels.push({ name: s.name, price: priceInfo.primary });
+      }
+    }
+
+    return {
+      count: labels.length,
+      labels,
+      totalLbp,
+      hasPlus,
+      whatsappUrl:
+        labels.length > 0
+          ? buildBundleWhatsAppUrl(business, labels, totalLbp, hasPlus, bundleNote)
+          : "",
+    };
+  }, [business, bundleNote, combos, selectedComboIds, selectedServiceIds, services]);
+
   return (
     <section
       id="services"
-      className="max-w-7xl 2xl:max-w-[1560px] mx-auto px-4 sm:px-6 lg:px-8 py-16 md:py-24 border-t border-black/[0.08]"
+      className="ultra-8k-container py-16 md:py-24 border-t border-black/[0.08]"
     >
       {/* Section Header */}
       <DepthReveal3D yOffset={20} rotateXDeg={6}>
@@ -52,8 +135,8 @@ export default function MenuSection() {
               01. قائمة الخدمات وتصفيف الشعر
             </h2>
             <p className="text-sm sm:text-base text-[#111111]/75 leading-relaxed">
-              قصات شعر كلاسيكية، تدريج عصري دقيق، تحديد اللحية وحلاقة بالمنشفة الساخنة. يمكن تعديل
-              الأسعار والخدمات مباشرة وتحديث رسائل التواصل تلقائياً.
+              قصات شعر كلاسيكية، تدريج عصري دقيق، تحديد اللحية، وباقات توفير مخفّضة بالليرة
+              اللبنانية (L.L.). اختر خدمة أو اجمع باقتك المخصصة لإرسال التسعيرة مباشرة عبر واتساب.
             </p>
           </div>
 
@@ -71,7 +154,11 @@ export default function MenuSection() {
                   type="button"
                   role="tab"
                   aria-selected={isActive}
-                  onClick={() => setActiveFilter(tab.id)}
+                  onClick={() => {
+                    playClick();
+                    triggerHaptic(6);
+                    setActiveFilter(tab.id);
+                  }}
                   className={`relative px-3.5 py-2 text-xs rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[36px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] ${
                     isActive
                       ? "text-[#0A0A0A] font-bold"
@@ -197,11 +284,174 @@ export default function MenuSection() {
         </div>
       )}
 
-      {/* Clean Editorial Price List */}
+      {/* Discounted Haircut, Beard & Hot Towel Combo Packages (L.L.) */}
+      {combos.length > 0 && (
+        <div className="mb-14 space-y-5">
+          <DepthReveal3D yOffset={16} rotateXDeg={5}>
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+              <div className="bg-[#FFFFFF]/88 backdrop-blur-md border border-[#D4AF37]/35 rounded-2xl px-5 py-4 shadow-[0_8px_24px_rgba(0,0,0,0.04)]">
+                <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#9E7711] mb-1">
+                  <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>باقات العناية والتوفير</span>
+                </div>
+                <h3 className="font-serif text-xl sm:text-2xl font-bold text-[#111111]">
+                  باقات قصة الشعر واللحية والمنشفة الساخنة
+                </h3>
+                <p className="text-xs sm:text-sm text-[#111111]/65 mt-1">
+                  أسعار مخفّضة بالليرة اللبنانية فقط — أضف أي باقة إلى حاسبة التسعيرة أو تواصل مباشرة.
+                </p>
+              </div>
+            </div>
+          </DepthReveal3D>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            {combos.map((combo, idx) => {
+              const isSelected = selectedComboIds.includes(combo.id);
+              const regularNum = parseLbpNumber(combo.regularPriceLbp);
+              const comboNum = parseLbpNumber(combo.comboPriceLbp);
+              const saving = regularNum > comboNum ? regularNum - comboNum : 0;
+
+              return (
+                <DepthReveal3D
+                  key={combo.id}
+                  delay={idx * 0.07}
+                  yOffset={20}
+                  rotateXDeg={6}
+                  className="h-full"
+                >
+                  <div
+                    className={`h-full rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-5 transition-all border backdrop-blur-md shadow-[0_10px_32px_rgba(0,0,0,0.05)] ${
+                      isSelected
+                        ? "bg-[#FBF6E6]/96 border-[#D4AF37] ring-2 ring-[#D4AF37]/30"
+                        : combo.featured
+                        ? "bg-[#FFFFFF]/96 border-[#D4AF37]/65"
+                        : "bg-[#FFFFFF]/94 border-black/[0.08] hover:border-[#D4AF37]/50"
+                    }`}
+                  >
+                    <div className="space-y-4">
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="inline-block px-2.5 py-1 rounded-md bg-[#FBF6E6] border border-[#D4AF37]/40 text-[11px] font-bold text-[#8A650B]">
+                          {combo.badge}
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-xs text-[#111111]/70 tabular-nums">
+                          <Clock className="w-3.5 h-3.5 text-[#9E7711]" aria-hidden="true" />
+                          <span>{combo.duration}</span>
+                        </span>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <h4 className="font-serif text-lg sm:text-xl font-bold text-[#111111]">
+                          {combo.name}
+                        </h4>
+                        <p className="text-xs sm:text-sm text-[#111111]/68 leading-relaxed">
+                          {combo.description}
+                        </p>
+                      </div>
+
+                      <ul className="space-y-2 pt-2 border-t border-black/[0.07]">
+                        {combo.includedItems.map((line, i) => (
+                          <li
+                            key={i}
+                            className="flex items-start gap-2 text-xs sm:text-sm text-[#111111]/82"
+                          >
+                            <Check
+                              className="w-4 h-4 text-[#9E7711] shrink-0 mt-0.5"
+                              aria-hidden="true"
+                            />
+                            <span>{line}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    <div className="space-y-3 pt-4 border-t border-black/[0.08]">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <div className="font-mono tabular-nums">
+                          <span
+                            dir="ltr"
+                            className="text-lg font-bold text-[#9E7711] inline-block"
+                          >
+                            {combo.comboPriceLbp}
+                          </span>
+                          {saving > 0 && combo.regularPriceLbp && (
+                            <span
+                              dir="ltr"
+                              className="text-xs text-[#111111]/45 line-through block"
+                            >
+                              {combo.regularPriceLbp}
+                            </span>
+                          )}
+                        </div>
+                        {saving > 0 && (
+                          <span
+                            dir="ltr"
+                            className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-1 rounded-md font-mono"
+                          >
+                            -{saving.toLocaleString("en-US")} L.L.
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => toggleCombo(combo.id)}
+                          aria-pressed={isSelected}
+                          className={`inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer min-h-[42px] ${
+                            isSelected
+                              ? "bg-[#111111] border-[#111111] text-[#D4AF37]"
+                              : "bg-[#FBF6E6] hover:bg-[#D4AF37]/25 border-[#D4AF37]/50 text-[#8A650B]"
+                          }`}
+                        >
+                          {isSelected ? (
+                            <>
+                              <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>مضافة للباقة</span>
+                            </>
+                          ) : (
+                            <>
+                              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>أضف للتسعيرة</span>
+                            </>
+                          )}
+                        </button>
+
+                        <a
+                          href={buildBundleWhatsAppUrl(
+                            business,
+                            [{ name: combo.name, price: combo.comboPriceLbp }],
+                            comboNum,
+                            combo.comboPriceLbp.includes("+")
+                          )}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-[#D4AF37] hover:bg-[#E6C575] text-[#0A0A0A] text-xs font-bold transition-colors min-h-[42px]"
+                        >
+                          <span>{business.ctaLabel?.trim() || "تواصل معنا"}</span>
+                          <ArrowUpLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        </a>
+                      </div>
+                    </div>
+                  </div>
+                </DepthReveal3D>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Clean Editorial Individual Price List (kept intact with optional bundle toggle) */}
       <DepthReveal3D yOffset={22} rotateXDeg={5} amount={0.08}>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-1">
+          <p className="text-xs sm:text-sm font-bold text-[#111111] bg-[#FFFFFF]/88 px-3.5 py-1.5 rounded-xl border border-black/[0.08]">
+            قائمة الخدمات الفردية (انقر + لإضافة أي خدمة إلى حاسبة الباقة)
+          </p>
+        </div>
+
         <div className="bg-[#FFFFFF]/94 backdrop-blur-md border border-black/[0.08] rounded-2xl divide-y divide-black/[0.08] shadow-[0_10px_32px_rgba(0,0,0,0.05)] overflow-hidden">
           {visibleItems.map((item, index) => {
             const price = getServicePriceDisplay(item);
+            const isSelected = selectedServiceIds.includes(item.id);
             return (
               <motion.div
                 key={`${activeFilter}-${item.id}`}
@@ -219,7 +469,9 @@ export default function MenuSection() {
                   damping: 26,
                   delay: prefersReducedMotion ? 0 : Math.min(index, 5) * 0.04,
                 }}
-                className="p-5 sm:px-7 sm:py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-black/[0.018] transition-colors"
+                className={`p-5 sm:px-7 sm:py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors ${
+                  isSelected ? "bg-[#FBF6E6]/75" : "hover:bg-black/[0.018]"
+                }`}
               >
                 <div className="space-y-1 max-w-2xl">
                   <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
@@ -234,7 +486,7 @@ export default function MenuSection() {
                   <p className="text-sm text-[#111111]/65 leading-relaxed">{item.description}</p>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between sm:justify-end gap-3 sm:gap-5 shrink-0 pt-2 sm:pt-0">
+                <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2.5 sm:gap-3.5 shrink-0 pt-2 sm:pt-0">
                   <div className="flex flex-wrap items-center gap-3">
                     <div className="sm:text-end tabular-nums">
                       <span
@@ -264,21 +516,114 @@ export default function MenuSection() {
                     )}
                   </div>
 
-                  <a
-                    href={buildServiceWhatsAppUrl(business, item)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#111111] hover:text-[#0A0A0A] bg-[#FFFFFF] hover:bg-[#D4AF37] border border-black/15 hover:border-[#D4AF37] rounded-lg transition-colors whitespace-nowrap shrink-0 min-h-[40px]"
-                  >
-                    <span>{business.ctaLabel?.trim() || "تواصل معنا"}</span>
-                    <ArrowUpLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  </a>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => toggleService(item.id)}
+                      aria-pressed={isSelected}
+                      aria-label={isSelected ? `إزالة ${item.name} من الباقة` : `إضافة ${item.name} إلى الباقة`}
+                      title={isSelected ? "إزالة من الباقة" : "أضف للباقة"}
+                      className={`inline-flex items-center justify-center w-10 h-10 rounded-lg border transition-colors cursor-pointer shrink-0 ${
+                        isSelected
+                          ? "bg-[#111111] border-[#111111] text-[#D4AF37]"
+                          : "bg-[#FFFFFF] hover:bg-[#FBF6E6] border-black/15 hover:border-[#D4AF37] text-[#111111]/75"
+                      }`}
+                    >
+                      {isSelected ? (
+                        <Check className="w-4 h-4" aria-hidden="true" />
+                      ) : (
+                        <Plus className="w-4 h-4" aria-hidden="true" />
+                      )}
+                    </button>
+
+                    <a
+                      href={buildServiceWhatsAppUrl(business, item)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#111111] hover:text-[#0A0A0A] bg-[#FFFFFF] hover:bg-[#D4AF37] border border-black/15 hover:border-[#D4AF37] rounded-lg transition-colors whitespace-nowrap shrink-0 min-h-[40px]"
+                    >
+                      <span>{business.ctaLabel?.trim() || "تواصل معنا"}</span>
+                      <ArrowUpLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    </a>
+                  </div>
                 </div>
               </motion.div>
             );
           })}
         </div>
       </DepthReveal3D>
+
+      {/* Interactive Service Bundle Builder Summary Bar */}
+      <AnimatePresence>
+        {bundleSummary.count > 0 && (
+          <motion.div
+            initial={prefersReducedMotion ? false : { opacity: 0, y: 18 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={prefersReducedMotion ? undefined : { opacity: 0, y: 14 }}
+            className="mt-6 bg-[#111111] text-[#FFFFFF] border border-[#D4AF37]/60 rounded-2xl p-5 sm:p-6 shadow-[0_18px_48px_rgba(0,0,0,0.22)] space-y-4"
+          >
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div className="space-y-1.5">
+                <div className="inline-flex items-center gap-2 text-xs font-bold text-[#D4AF37]">
+                  <Layers className="w-4 h-4" aria-hidden="true" />
+                  <span>باقتك المخصصة ({bundleSummary.count} اختيارات)</span>
+                </div>
+                <p className="text-xs sm:text-sm text-white/80 leading-relaxed">
+                  {bundleSummary.labels.map((l) => l.name).join(" • ")}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-4">
+                <div className="text-start lg:text-end">
+                  <span className="text-[11px] text-white/60 block">المجموع التقديري</span>
+                  <span
+                    dir="ltr"
+                    className="font-mono text-xl sm:text-2xl font-bold text-[#D4AF37] tabular-nums inline-block"
+                  >
+                    {bundleSummary.totalLbp.toLocaleString("en-US")}
+                    {bundleSummary.hasPlus ? "+" : ""} L.L.
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={clearBundle}
+                  aria-label="مسح الباقة"
+                  className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white/85 text-xs font-semibold cursor-pointer transition-colors min-h-[44px]"
+                >
+                  <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>مسح</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-3 pt-3 border-t border-white/10">
+              <input
+                type="text"
+                value={bundleNote}
+                onChange={(e) => setBundleNote(e.target.value)}
+                placeholder="ملاحظة اختيارية (مثال: اليوم أو الساعة المفضلة، أو تفضيل للتدريج)"
+                className="flex-1 px-4 py-2.5 rounded-xl bg-white/10 border border-white/15 focus:border-[#D4AF37] text-xs sm:text-sm text-white placeholder:text-white/50 focus:outline-none min-h-[44px]"
+              />
+
+              <a
+                href={bundleSummary.whatsappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => {
+                  playClick();
+                  triggerHaptic(10);
+                }}
+                className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-[#D4AF37] hover:bg-[#E6C575] text-[#0A0A0A] font-bold text-xs sm:text-sm transition-colors whitespace-nowrap min-h-[44px]"
+              >
+                <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>إرسال تسعيرة الباقة عبر واتساب</span>
+                <ArrowUpLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
+              </a>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Barber Tools & Hygiene Standards Strip (Clippers, Shears, Straight Razor, Styling Tools) */}
       {tools.length > 0 && (
@@ -316,7 +661,7 @@ export default function MenuSection() {
                     </FloatingTool3D>
 
                     <div style={{ transform: "translateZ(18px)" }} className="space-y-1.5">
-                      <span dir="ltr" className="inline-block text-[11px] font-mono text-[#9E7711] font-semibold">
+                      <span className="inline-block text-[11px] text-[#9E7711] font-semibold">
                         {tool.subtitle}
                       </span>
                       <h4 className="font-serif text-base font-bold text-[#111111] text-balance">

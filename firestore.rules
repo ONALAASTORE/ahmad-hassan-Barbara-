@@ -1,0 +1,276 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net — default deny everything not explicitly matched
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Reusable Security Primitives (Zero-Trust + Denial-of-Wallet Guards)
+    // ------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'alaakhaledhassa174@gmail.com'
+        || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    // ------------------------------------------------------------------
+    // Validation Blueprints (Anti-Update-Gap & Strict Schema Enforcement)
+    // ------------------------------------------------------------------
+    function isValidSiteConfig(data) {
+      return data.keys().hasAll(['business', 'brandImages', 'services', 'tools', 'gallery'])
+        && data.keys().hasOnly([
+          'business',
+          'brandImages',
+          'heroHighlights',
+          'workingDays',
+          'faqs',
+          'services',
+          'combos',
+          'tools',
+          'gallery',
+          'beforeAfter',
+          'stylePresets',
+          'updatedAt'
+        ])
+        && data.business is map
+        && data.business.name is string
+        && data.business.name.size() >= 1
+        && data.business.name.size() <= 120
+        && data.business.whatsappNumber is string
+        && data.business.whatsappNumber.size() >= 6
+        && data.business.whatsappNumber.size() <= 40
+        && data.brandImages is map
+        && data.services is list
+        && data.services.size() <= 60
+        && data.tools is list
+        && data.tools.size() <= 16
+        && data.gallery is list
+        && data.gallery.size() <= 60
+        && (!('heroHighlights' in data) || (data.heroHighlights is list && data.heroHighlights.size() <= 6))
+        && (!('workingDays' in data) || (data.workingDays is list && data.workingDays.size() <= 7))
+        && (!('faqs' in data) || (data.faqs is list && data.faqs.size() <= 50))
+        && (!('combos' in data) || (data.combos is list && data.combos.size() <= 30))
+        && (!('beforeAfter' in data) || (data.beforeAfter is list && data.beforeAfter.size() <= 20))
+        && (!('stylePresets' in data) || (data.stylePresets is list && data.stylePresets.size() <= 12))
+        && (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidReview(data) {
+      return data.keys().hasAll(['author', 'rating', 'date', 'text', 'source', 'status', 'createdAt'])
+        && data.keys().hasOnly(['author', 'rating', 'date', 'text', 'source', 'status', 'createdAt', 'updatedAt'])
+        && data.author is string
+        && data.author.size() >= 1
+        && data.author.size() <= 60
+        && data.rating is int
+        && data.rating >= 1
+        && data.rating <= 5
+        && data.date is string
+        && data.date.size() <= 60
+        && data.text is string
+        && data.text.size() >= 1
+        && data.text.size() <= 300
+        && data.source is string
+        && data.source.size() <= 80
+        && data.status in ['pending', 'approved', 'hidden']
+        && data.createdAt is timestamp
+        && (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidAppointment(data) {
+      return data.keys().hasAll([
+          'clientName',
+          'phone',
+          'serviceName',
+          'preferredDay',
+          'preferredTime',
+          'notes',
+          'status',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'clientName',
+          'phone',
+          'serviceName',
+          'preferredDay',
+          'preferredTime',
+          'notes',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.clientName is string
+        && data.clientName.size() >= 1
+        && data.clientName.size() <= 80
+        && data.phone is string
+        && data.phone.size() <= 40
+        && data.serviceName is string
+        && data.serviceName.size() <= 160
+        && data.preferredDay is string
+        && data.preferredDay.size() <= 40
+        && data.preferredTime is string
+        && data.preferredTime.size() <= 40
+        && data.notes is string
+        && data.notes.size() <= 400
+        && data.status in ['pending', 'confirmed', 'completed', 'cancelled']
+        && data.createdAt is timestamp
+        && (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidAdminDoc(data) {
+      return data.keys().hasAll(['role'])
+        && data.keys().hasOnly(['role', 'email', 'createdAt'])
+        && data.role == 'admin'
+        && isValidOptionalString(data, 'email', 120)
+        && (!('createdAt' in data) || data.createdAt is timestamp);
+    }
+
+    // ------------------------------------------------------------------
+    // 1. Public Salon Configuration (/siteConfig/main)
+    // ------------------------------------------------------------------
+    match /siteConfig/{configId} {
+      allow get: if isValidId(configId) && configId == 'main';
+      allow list: if false;
+
+      allow create: if isAdmin()
+        && isValidId(configId)
+        && configId == 'main'
+        && isValidSiteConfig(incoming())
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(configId)
+        && configId == 'main'
+        && isValidSiteConfig(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'business',
+          'brandImages',
+          'heroHighlights',
+          'workingDays',
+          'faqs',
+          'services',
+          'combos',
+          'tools',
+          'gallery',
+          'beforeAfter',
+          'stylePresets',
+          'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(configId) && configId == 'main';
+    }
+
+    // ------------------------------------------------------------------
+    // 2. Client Reviews & Moderation Queue (/reviews/{reviewId})
+    // ------------------------------------------------------------------
+    match /reviews/{reviewId} {
+      allow get: if isValidId(reviewId)
+        && (existing().status == 'approved' || isAdmin());
+
+      allow list: if existing().status == 'approved' || isAdmin();
+
+      // Public guest submissions are strictly constrained to status == 'pending'
+      allow create: if isValidId(reviewId)
+        && isValidReview(incoming())
+        && incoming().createdAt == request.time
+        && (
+          (
+            incoming().status == 'pending'
+            && !('updatedAt' in incoming())
+          )
+          || isAdmin()
+        );
+
+      // Only admins can moderate review status or edit copy; createdAt is immutable
+      allow update: if isAdmin()
+        && isValidId(reviewId)
+        && isValidReview(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'date', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['author', 'rating', 'date', 'text', 'source', 'status', 'updatedAt'])
+        );
+
+      allow delete: if isAdmin() && isValidId(reviewId);
+    }
+
+    // ------------------------------------------------------------------
+    // 3. Private Client Appointment Requests (PII — Admin Only)
+    // ------------------------------------------------------------------
+    match /appointments/{appointmentId} {
+      allow get: if isAdmin() && isValidId(appointmentId);
+      allow list: if isAdmin();
+
+      // Public guest booking requests are strictly constrained to status == 'pending'
+      allow create: if isValidId(appointmentId)
+        && isValidAppointment(incoming())
+        && incoming().createdAt == request.time
+        && (
+          (
+            incoming().status == 'pending'
+            && !('updatedAt' in incoming())
+          )
+          || isAdmin()
+        );
+
+      allow update: if isAdmin()
+        && isValidId(appointmentId)
+        && isValidAppointment(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'clientName',
+          'phone',
+          'serviceName',
+          'preferredDay',
+          'preferredTime',
+          'notes',
+          'status',
+          'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidId(appointmentId);
+    }
+
+    // ------------------------------------------------------------------
+    // 4. Admin Allowlist (/admins/{adminId})
+    // ------------------------------------------------------------------
+    match /admins/{adminId} {
+      allow get: if isAdmin() && isValidId(adminId);
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && isValidId(adminId) && isValidAdminDoc(incoming());
+      allow delete: if isAdmin() && isValidId(adminId);
+    }
+  }
+}

@@ -12,6 +12,8 @@ import {
   MessageCircle,
   Phone,
   RotateCcw,
+  Scissors,
+  ShieldCheck,
   Sparkles,
   Star,
   Store,
@@ -20,15 +22,28 @@ import {
 import {
   buildServiceWhatsAppUrl,
   buildWhatsAppUrl,
+  DEFAULT_BARBER_CONFIG,
+  formatWorkingDaysSummary,
   getSalonOpenStatus,
   getServicePriceDisplay,
+  HeroHighlightIconKey,
   sanitizeExternalUrl,
   sanitizeImageSrc,
   ServiceCategory,
 } from "../config/barberConfig";
 import { useBarberConfig } from "../context/BarberConfigContext";
+import { usePreferences } from "../context/PreferencesContext";
 import BarberTool3DRender from "./BarberTool3DRender";
-import { FloatingTool3D, Tilt3DCard, useDevicePixelRatio } from "./Motion3D";
+import { FloatingTool3D, Tilt3DCard, useDevicePixelRatio, useIsCompactMobile } from "./Motion3D";
+
+const HIGHLIGHT_ICON_MAP: Record<HeroHighlightIconKey, React.ComponentType<{ className?: string }>> = {
+  scissors: Scissors,
+  sparkles: Sparkles,
+  star: Star,
+  clock: Clock,
+  shield: ShieldCheck,
+  mappin: MapPin,
+};
 
 type SceneMode = "exterior" | "interior";
 type HotspotId = "chairs" | "shelf" | "mirror" | "lounge";
@@ -88,9 +103,19 @@ const HOTSPOTS: {
 
 export default function VirtualSalonWalkthrough() {
   const { config } = useBarberConfig();
-  const { business, brandImages, services, tools, gallery, reviews } = config;
-  const openStatus = getSalonOpenStatus(business);
+  const { business, brandImages, heroHighlights, workingDays, services, tools, gallery, reviews } = config;
+  const openStatus = getSalonOpenStatus(business, workingDays);
+  const scheduleSummary = formatWorkingDaysSummary(workingDays);
   const dpr = useDevicePixelRatio();
+  const isCompactMobile = useIsCompactMobile();
+  const {
+    prefersCalmMotion: prefersReducedMotion,
+    playDoorSlide,
+    playChime,
+    playClick,
+    triggerHaptic,
+  } = usePreferences();
+  const simplify3D = prefersReducedMotion || isCompactMobile;
 
   const [sceneMode, setSceneMode] = useState<SceneMode>("exterior");
   const [doorsOpen, setDoorsOpen] = useState(false);
@@ -108,20 +133,10 @@ export default function VirtualSalonWalkthrough() {
   const targetTiltRef = useRef({ x: 0, y: 0 });
   const currentTiltRef = useRef({ x: 0, y: 0 });
   const [tilt, setTilt] = useState({ x: 0, y: 0 });
-  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
 
+  // Subtle 60fps rAF lerp for smooth 3D perspective tilt (desktop only)
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    setPrefersReducedMotion(mq.matches);
-    const onChange = (e: MediaQueryListEvent) => setPrefersReducedMotion(e.matches);
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, []);
-
-  // Subtle 60fps rAF lerp for smooth 3D perspective tilt
-  useEffect(() => {
-    if (prefersReducedMotion) return;
+    if (simplify3D) return;
     let rafId = 0;
 
     const tick = () => {
@@ -141,20 +156,7 @@ export default function VirtualSalonWalkthrough() {
 
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [prefersReducedMotion]);
-
-  // Passive mobile gyroscope subtle depth (when already permitted/available)
-  useEffect(() => {
-    if (prefersReducedMotion || typeof window === "undefined") return;
-    const onDeviceOrientation = (ev: DeviceOrientationEvent) => {
-      if (ev.beta == null || ev.gamma == null) return;
-      const clampedX = Math.max(-1, Math.min(1, ev.gamma / 32));
-      const clampedY = Math.max(-1, Math.min(1, (ev.beta - 42) / 35));
-      targetTiltRef.current = { x: clampedX * 0.6, y: clampedY * 0.6 };
-    };
-    window.addEventListener("deviceorientation", onDeviceOrientation, { passive: true });
-    return () => window.removeEventListener("deviceorientation", onDeviceOrientation);
-  }, [prefersReducedMotion]);
+  }, [simplify3D]);
 
   // Scroll-driven 3D door-opening & zoom-through progress on the exterior track
   useEffect(() => {
@@ -192,7 +194,7 @@ export default function VirtualSalonWalkthrough() {
   }, []);
 
   const updateTiltFromClientXY = (clientX: number, clientY: number) => {
-    if (prefersReducedMotion || !stageRef.current) return;
+    if (simplify3D || !stageRef.current) return;
     const rect = stageRef.current.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     const normX = Math.max(-1, Math.min(1, ((clientX - rect.left) / rect.width - 0.5) * 2));
@@ -216,6 +218,8 @@ export default function VirtualSalonWalkthrough() {
 
   const handleEnterSalon = () => {
     if (sceneMode === "interior") return;
+    playDoorSlide();
+    triggerHaptic(14);
     setDoorsOpen(true);
     setIsEntering(true);
     window.setTimeout(() => {
@@ -225,6 +229,8 @@ export default function VirtualSalonWalkthrough() {
   };
 
   const handleReturnOutside = () => {
+    playClick();
+    triggerHaptic(10);
     setActiveHotspot(null);
     setCameraPreset("overview");
     setSceneMode("exterior");
@@ -233,6 +239,8 @@ export default function VirtualSalonWalkthrough() {
   };
 
   const handleSelectHotspot = (id: HotspotId) => {
+    playChime();
+    triggerHaptic(10);
     setCameraPreset(id);
     setActiveHotspot(id);
   };
@@ -260,8 +268,8 @@ export default function VirtualSalonWalkthrough() {
 
   const camera = CAMERA_PRESETS[cameraPreset];
 
-  const exteriorTiltStyle: React.CSSProperties = prefersReducedMotion
-    ? { transform: `scale(${exteriorScale})` }
+  const exteriorTiltStyle: React.CSSProperties = simplify3D
+    ? { transform: `scale(${exteriorScale.toFixed(3)})` }
     : {
         transform: `translate3d(0, 0, ${exteriorPushZ.toFixed(1)}px) rotateX(${(
           -tilt.y * 5.2 +
@@ -272,7 +280,7 @@ export default function VirtualSalonWalkthrough() {
         willChange: "transform",
       };
 
-  const interiorCameraStyle: React.CSSProperties = prefersReducedMotion
+  const interiorCameraStyle: React.CSSProperties = simplify3D
     ? {
         transform: `translate3d(${camera.xPct}%, ${camera.yPct}%, 0) scale(${camera.scale})`,
       }
@@ -292,7 +300,7 @@ export default function VirtualSalonWalkthrough() {
   }, [services, serviceFilter]);
 
   const totalReviewCount =
-    business.reviewCount + Math.max(0, reviews.length - 2);
+    business.reviewCount + Math.max(0, reviews.length - DEFAULT_BARBER_CONFIG.reviews.length);
 
   return (
     <section
@@ -300,18 +308,18 @@ export default function VirtualSalonWalkthrough() {
       ref={trackRef}
       aria-label="تجربة زيارة صالون أحمد حسن ثلاثية الأبعاد"
       className={`relative bg-transparent border-b border-black/[0.08] ${
-        sceneMode === "exterior" ? "min-h-[155svh]" : "min-h-[calc(100svh-4rem)]"
+        sceneMode === "exterior" ? "min-h-[155svh]" : "min-h-[calc(100svh-4.5rem)]"
       }`}
     >
-      {/* Sticky 3D Walkthrough Viewport */}
+      {/* Sticky 3D Walkthrough Viewport directly below the fixed navbar */}
       <div
         ref={stageRef}
         onPointerMove={handlePointerMove}
         onTouchMove={handleTouchMove}
         onTouchEnd={handlePointerLeave}
         onPointerLeave={handlePointerLeave}
-        className="sticky top-[4.5rem] h-[calc(100svh-4.5rem)] min-h-[560px] w-full overflow-hidden flex flex-col justify-between select-none"
-        style={{ perspective: dpr >= 2 ? "1800px" : "1500px" }}
+        className="sticky top-[4.5rem] h-[calc(100svh-4.5rem)] min-h-[540px] sm:min-h-[600px] w-full overflow-x-hidden overflow-y-auto sm:overflow-hidden flex flex-col justify-between select-none"
+        style={{ perspective: !simplify3D && dpr >= 2 ? "2000px" : "1400px" }}
       >
         {/* Subtle electric blue & gold architectural ambient glow over the website salon background */}
         <div
@@ -330,79 +338,127 @@ export default function VirtualSalonWalkthrough() {
               : "opacity-0 pointer-events-none z-0"
           }`}
         >
-          <div className="relative h-full max-w-7xl 2xl:max-w-[1560px] mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 flex flex-col lg:grid lg:grid-cols-12 items-center justify-center gap-6 lg:gap-10">
-            {/* Editorial Welcome & Entry CTA Column */}
-            <div className="lg:col-span-6 w-full space-y-4 sm:space-y-5 z-20 text-center lg:text-start bg-[#FFFFFF]/88 backdrop-blur-md border border-black/[0.08] rounded-2xl p-5 sm:p-8 shadow-[0_16px_48px_rgba(0,0,0,0.06)]">
-              <div className="inline-flex items-center gap-2 text-xs font-medium text-[#9E7711]">
-                <Star className="w-4 h-4 fill-[#D4AF37] text-[#D4AF37]" aria-hidden="true" />
-                <span className="font-mono tabular-nums font-bold">{business.rating}</span>
-                <span className="text-[#111111]/70">
-                  ({totalReviewCount} تقييم) · {business.locationLabel}
-                </span>
-              </div>
-
-              <div className="space-y-2">
-                <h2 className="font-serif text-3xl sm:text-5xl lg:text-6xl font-bold leading-[1.12] tracking-tight text-[#111111] text-balance">
-                  {business.name}
-                </h2>
-                <p
-                  dir="ltr"
-                  className="text-sm sm:text-base font-mono tracking-wider text-[#9E7711] uppercase font-semibold"
-                >
-                  صالون أحمد حسن · BARBER AHMAD HASSAN
-                </p>
-              </div>
-
-              <p className="text-sm sm:text-base text-[#111111]/75 max-w-xl mx-auto lg:mx-0 leading-relaxed">
-                أنت الآن أمام واجهة الصالون في {business.addressFull}. ادخل عبر الأبواب الزجاجية
-                لتستكشف الكراسي الذهبية، الرفوف الرخامية، معرض القصات، والتواصل معنا مباشرة.
-              </p>
-
-              {/* Entry CTA + Secondary Actions */}
-              <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3 pt-1">
-                <button
-                  type="button"
-                  onClick={handleEnterSalon}
-                  className="group inline-flex items-center justify-center gap-2.5 px-7 py-3.5 bg-gradient-to-b from-[#E7C660] to-[#C69C2B] hover:from-[#F2D578] hover:to-[#D4AF37] text-[#0A0A0A] font-bold text-sm sm:text-base rounded-xl shadow-[0_12px_36px_rgba(212,175,55,0.34),inset_0_1px_0_rgba(255,255,255,0.5)] transition-all cursor-pointer min-h-[50px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111]"
-                >
-                  <DoorOpen className="w-5 h-5 transition-transform group-hover:scale-110" aria-hidden="true" />
-                  <span>دخول إلى الصالون</span>
-                  <ArrowLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1" aria-hidden="true" />
-                </button>
-
-                <a
-                  href={buildWhatsAppUrl(business)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center gap-2 px-5 py-3.5 bg-[#FFFFFF] hover:bg-black/5 text-[#111111] border border-[#3B82F6]/45 hover:border-[#D4AF37] text-sm font-semibold rounded-xl transition-colors min-h-[50px] whitespace-nowrap shrink-0 shadow-sm"
-                >
-                  <MessageCircle className="w-4 h-4 text-[#D4AF37] shrink-0" aria-hidden="true" />
-                  <span>{business.ctaLabel?.trim() || "تواصل معنا"}</span>
-                </a>
-              </div>
-
-              {/* Compact Grounded Info Strip */}
-              <div className="pt-2 flex flex-wrap items-center justify-center lg:justify-start gap-x-5 gap-y-2 text-xs text-[#111111]/70">
-                <span className="inline-flex items-center gap-1.5">
-                  <Clock className="w-3.5 h-3.5 text-[#D4AF37]" aria-hidden="true" />
-                  <span className="tabular-nums">{business.hours}</span>
-                  <span className="text-[#9E7711] font-semibold">· مغلق الإثنين</span>
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <Phone className="w-3.5 h-3.5 text-[#D4AF37]" aria-hidden="true" />
-                  <span dir="ltr" className="font-mono tabular-nums">
-                    {business.phoneDisplay}
+          <div className="relative h-full ultra-8k-container py-3 sm:py-5 flex flex-col lg:grid lg:grid-cols-12 items-center justify-center gap-3 sm:gap-4 lg:gap-8">
+            {/* Editorial Welcome, Entry CTA & Editable 3 Highlight Cards Column */}
+            <div className="lg:col-span-6 w-full space-y-3.5 sm:space-y-4 z-20 text-center lg:text-start">
+              <div className="space-y-3.5 bg-[#FFFFFF]/90 backdrop-blur-md border border-black/[0.08] rounded-2xl p-5 sm:p-7 shadow-[0_16px_48px_rgba(0,0,0,0.06)]">
+                <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2.5 text-xs font-medium text-[#9E7711]">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Star className="w-4 h-4 fill-[#D4AF37] text-[#D4AF37]" aria-hidden="true" />
+                    <span className="font-mono tabular-nums font-bold">{business.rating}</span>
+                    <span className="text-[#111111]/70">
+                      ({totalReviewCount} تقييم)
+                    </span>
                   </span>
-                </span>
-                <button
-                  type="button"
-                  onClick={handleScrollDownToMenu}
-                  className="inline-flex items-center gap-1 text-[#9E7711] hover:text-[#111111] font-medium underline underline-offset-4 cursor-pointer"
-                >
-                  <span>أو تصفح الخدمات بالأسفل</span>
-                  <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
-                </button>
+                  <span aria-hidden="true" className="text-black/20">·</span>
+                  <span
+                    className={`font-bold ${
+                      openStatus.isOpenToday ? "text-[#15803D]" : "text-amber-700"
+                    }`}
+                  >
+                    {openStatus.statusLabel}
+                  </span>
+                </div>
+
+                <div className="space-y-1.5">
+                  <h1 className="font-serif text-3xl sm:text-5xl lg:text-[54px] font-bold leading-[1.12] tracking-tight text-[#111111] text-balance">
+                    {business.name}
+                  </h1>
+                  <p className="text-xs sm:text-sm font-semibold tracking-wide text-[#9E7711]">
+                    {business.tagline} · {business.locationLabel}
+                  </p>
+                </div>
+
+                <p className="text-xs sm:text-sm text-[#111111]/75 max-w-xl mx-auto lg:mx-0 leading-relaxed">
+                  أنت الآن أمام واجهة الصالون في {business.addressFull}. ادخل عبر الأبواب الزجاجية
+                  لتستكشف الكراسي الذهبية، الرفوف الرخامية، معرض القصات، والتواصل معنا مباشرة.
+                </p>
+
+                {/* Entry CTA + Secondary Actions */}
+                <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={handleEnterSalon}
+                    className="group studio-shimmer inline-flex items-center justify-center gap-2.5 px-6 sm:px-7 py-3 bg-gradient-to-b from-[#E7C660] to-[#C69C2B] hover:from-[#F2D578] hover:to-[#D4AF37] text-[#0A0A0A] font-bold text-sm sm:text-base rounded-xl shadow-[0_12px_36px_rgba(212,175,55,0.36),inset_0_1px_0_rgba(255,255,255,0.55)] transition-all cursor-pointer min-h-[48px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111]"
+                  >
+                    <DoorOpen className="w-5 h-5 transition-transform group-hover:scale-110" aria-hidden="true" />
+                    <span>دخول إلى الصالون</span>
+                    <ArrowLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1" aria-hidden="true" />
+                  </button>
+
+                  <a
+                    href={buildWhatsAppUrl(business)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => {
+                      playClick();
+                      triggerHaptic(10);
+                    }}
+                    className="inline-flex items-center justify-center gap-2 px-5 py-3 bg-[#FFFFFF] hover:bg-black/5 text-[#111111] border border-[#3B82F6]/45 hover:border-[#D4AF37] text-sm font-semibold rounded-xl transition-colors min-h-[48px] whitespace-nowrap shrink-0 shadow-sm"
+                  >
+                    <MessageCircle className="w-4 h-4 text-[#D4AF37] shrink-0" aria-hidden="true" />
+                    <span>{business.ctaLabel?.trim() || "تواصل معنا"}</span>
+                  </a>
+                </div>
+
+                {/* Compact Grounded Info Strip */}
+                <div className="pt-1.5 flex flex-wrap items-center justify-center lg:justify-start gap-x-4 gap-y-1.5 text-[11px] sm:text-xs text-[#111111]/70">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Clock className="w-3.5 h-3.5 text-[#D4AF37]" aria-hidden="true" />
+                    <span className="tabular-nums">{business.hours}</span>
+                    <span className="text-[#9E7711] font-semibold">· {scheduleSummary}</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <Phone className="w-3.5 h-3.5 text-[#D4AF37]" aria-hidden="true" />
+                    <span dir="ltr" className="font-mono tabular-nums">
+                      {business.phoneDisplay}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playClick();
+                      handleScrollDownToMenu();
+                    }}
+                    className="inline-flex items-center gap-1 text-[#9E7711] hover:text-[#111111] font-medium underline underline-offset-4 cursor-pointer"
+                  >
+                    <span>تصفح الخدمات بالأسفل</span>
+                    <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </div>
               </div>
+
+              {/* 3 Editable Hero Highlight Cards (visible on mobile & 8K desktop) */}
+              {Array.isArray(heroHighlights) && heroHighlights.length > 0 && (
+                <div className="grid grid-cols-3 gap-1.5 sm:gap-2.5">
+                  {heroHighlights.slice(0, 3).map((card, idx) => {
+                    const Icon = HIGHLIGHT_ICON_MAP[card.iconKey] || Scissors;
+                    return (
+                      <motion.div
+                        key={card.id || idx}
+                        initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={
+                          prefersReducedMotion
+                            ? { duration: 0 }
+                            : { duration: 0.35, delay: 0.08 * idx }
+                        }
+                        className="bg-[#FFFFFF]/90 backdrop-blur-md border border-black/[0.08] hover:border-[#D4AF37]/55 rounded-xl p-2 sm:p-3 text-right shadow-[0_8px_24px_rgba(0,0,0,0.04)] transition-colors"
+                      >
+                        <div className="w-6 h-6 sm:w-8 sm:h-8 rounded-full bg-[#FBF8EE] border border-[#D4AF37]/35 flex items-center justify-center text-[#9E7711] mb-1 sm:mb-2">
+                          <Icon className="w-3 h-3 sm:w-4 sm:h-4" aria-hidden="true" />
+                        </div>
+                        <p className="text-[10px] sm:text-xs font-bold text-[#111111] leading-snug line-clamp-1">
+                          {card.title}
+                        </p>
+                        <p className="hidden sm:block text-[11px] text-[#111111]/65 mt-0.5 leading-snug line-clamp-2">
+                          {card.desc}
+                        </p>
+                      </motion.div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             {/* 3D Storefront Architectural Portal (Exact 499:1080 real exterior photo + interactive doors & pole) */}
@@ -418,8 +474,12 @@ export default function VirtualSalonWalkthrough() {
                   }
                 }}
                 aria-label="الواجهة الخارجية لصالون أحمد حسن — اضغط للدخول إلى الصالون"
-                className="relative h-[44svh] sm:h-[62svh] lg:h-[74svh] aspect-[499/1080] max-w-full cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] rounded-2xl"
-                style={{ perspective: dpr >= 2 ? "1600px" : "1250px" }}
+                className={`relative h-[32svh] min-h-[220px] sm:h-[60svh] lg:h-[74svh] aspect-[499/1080] max-w-full cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] rounded-2xl ${
+                  !simplify3D && sceneMode === "exterior" && !isEntering
+                    ? "storefront-idle-3d"
+                    : ""
+                }`}
+                style={{ perspective: !simplify3D && dpr >= 2 ? "1800px" : "1250px" }}
               >
                 {/* Electric Blue & Gold Ground Halo beneath storefront */}
                 <div
@@ -442,8 +502,8 @@ export default function VirtualSalonWalkthrough() {
                     className="w-full h-full object-cover"
                   />
 
-                  {/* Dynamic Specular Reflection Layer responding to 3D tilt */}
-                  {!prefersReducedMotion && (
+                  {/* Dynamic Specular Reflection Layer responding to 3D tilt (desktop only) */}
+                  {!simplify3D && (
                     <div
                       aria-hidden="true"
                       style={{
@@ -571,7 +631,7 @@ export default function VirtualSalonWalkthrough() {
           }`}
         >
           {/* Top Scene HUD Bar */}
-          <div className="relative z-30 max-w-7xl 2xl:max-w-[1560px] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-3 sm:pt-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="relative z-30 ultra-8k-container w-full pt-3 sm:pt-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 bg-[#FFFFFF]/95 border border-[#D4AF37]/40 backdrop-blur-md rounded-xl px-3.5 py-2 shadow-sm">
               <Sparkles className="w-4 h-4 text-[#D4AF37] shrink-0" aria-hidden="true" />
               <div>
@@ -613,8 +673,8 @@ export default function VirtualSalonWalkthrough() {
           {/* Center Aspect-Locked 3D Interior Canvas (Exact 1080:499 panoramic photo + calibrated hotspots) */}
           <div className="relative z-20 flex-1 flex items-center justify-center px-3 sm:px-6 lg:px-8 py-2 overflow-hidden">
             <div
-              className="relative w-full max-w-6xl 2xl:max-w-7xl aspect-[1080/499] max-h-[62svh] rounded-2xl overflow-hidden border border-[#D4AF37]/30 shadow-[0_30px_90px_rgba(0,0,0,0.95),0_0_50px_rgba(37,99,235,0.18)] bg-[#0A0A0D]"
-              style={{ perspective: dpr >= 2 ? "1700px" : "1400px" }}
+              className="relative w-full max-w-6xl 2xl:max-w-[1640px] min-[2560px]:max-w-[2100px] min-[3840px]:max-w-[2600px] aspect-[1080/499] max-h-[64svh] rounded-2xl overflow-hidden border border-[#D4AF37]/30 shadow-[0_30px_90px_rgba(0,0,0,0.95),0_0_50px_rgba(37,99,235,0.18)] bg-[#0A0A0D]"
+              style={{ perspective: dpr >= 2 ? "1900px" : "1400px" }}
             >
               {/* Camera Pan / Zoom / 3D Parallax Transform Layer */}
               <div
@@ -638,7 +698,7 @@ export default function VirtualSalonWalkthrough() {
                 />
 
                 {/* 4 Calibrated Glowing Gold 3D Hotspots */}
-                {HOTSPOTS.map((spot) => {
+                {HOTSPOTS.map((spot, spotIdx) => {
                   const isFocused = cameraPreset === spot.id || activeHotspot === spot.id;
                   return (
                     <button
@@ -650,6 +710,14 @@ export default function VirtualSalonWalkthrough() {
                       className="group absolute -translate-x-1/2 -translate-y-1/2 z-20 focus-visible:outline-none cursor-pointer"
                     >
                       <span className="relative flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11">
+                        {/* Pulsing 3D Concentric Radar Ring */}
+                        {!isFocused && !prefersReducedMotion && (
+                          <span
+                            aria-hidden="true"
+                            style={{ animationDelay: `${spotIdx * 0.55}s` }}
+                            className="absolute inset-0 rounded-full border-2 border-[#E6C575]/80 hotspot-ring-3d pointer-events-none"
+                          />
+                        )}
                         {/* Outer Gold Halo */}
                         <span
                           aria-hidden="true"
@@ -693,7 +761,7 @@ export default function VirtualSalonWalkthrough() {
           </div>
 
           {/* Bottom Interactive Camera Angle & Station Switcher Bar */}
-          <div className="relative z-30 max-w-7xl 2xl:max-w-[1560px] w-full mx-auto px-4 sm:px-6 lg:px-8 pb-3 sm:pb-5 flex flex-col sm:flex-row items-center justify-between gap-3">
+          <div className="relative z-30 ultra-8k-container w-full pb-3 sm:pb-5 flex flex-col sm:flex-row items-center justify-between gap-3">
             <div
               role="toolbar"
               aria-label="محطات وزوايا الكاميرا داخل الصالون"
@@ -707,6 +775,12 @@ export default function VirtualSalonWalkthrough() {
                       key={presetKey}
                       type="button"
                       onClick={() => {
+                        if (presetKey === "overview") {
+                          playClick();
+                        } else {
+                          playChime();
+                        }
+                        triggerHaptic(8);
                         setCameraPreset(presetKey);
                         setActiveHotspot(presetKey === "overview" ? null : presetKey);
                       }}
@@ -923,7 +997,7 @@ export default function VirtualSalonWalkthrough() {
                             <FloatingTool3D phaseDelay={index * 0.6}>
                               <BarberTool3DRender iconKey={tool.iconKey} size="sm" />
                             </FloatingTool3D>
-                            <span dir="ltr" className="text-[11px] font-mono text-[#9E7711] font-semibold">
+                            <span className="text-[11px] text-[#9E7711] font-semibold">
                               {tool.subtitle}
                             </span>
                           </div>

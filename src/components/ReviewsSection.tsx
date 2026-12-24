@@ -1,56 +1,83 @@
 import React, { useState } from "react";
-import { Check, MessageSquarePlus, Star } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, ExternalLink, MessageSquarePlus, Star } from "lucide-react";
 import { ClientReview, DEFAULT_BARBER_CONFIG } from "../config/barberConfig";
 import { useBarberConfig } from "../context/BarberConfigContext";
+import { usePreferences } from "../context/PreferencesContext";
 import { DepthReveal3D, Tilt3DCard } from "./Motion3D";
+
+const INITIAL_VISIBLE_COUNT = 6;
 
 export default function ReviewsSection() {
   const { config, addReview } = useBarberConfig();
   const { business, reviews } = config;
+  const { playClick, playChime, triggerHaptic } = usePreferences();
 
   const [showForm, setShowForm] = useState(false);
+  const [showAllReviews, setShowAllReviews] = useState(false);
   const [author, setAuthor] = useState("");
   const [rating, setRating] = useState(5);
   const [text, setText] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState("");
   const [submittedNotice, setSubmittedNotice] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const visibleReviews = reviews.filter(
+    (rev) => rev.status !== "pending" && rev.status !== "hidden"
+  );
+  const displayedReviews = showAllReviews
+    ? visibleReviews
+    : visibleReviews.slice(0, INITIAL_VISIBLE_COUNT);
+  const hasMoreReviews = visibleReviews.length > INITIAL_VISIBLE_COUNT;
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!author.trim() || !text.trim()) return;
+    setFormError("");
+    setSubmitting(true);
 
     const newReview: ClientReview = {
       id: `rev-${Date.now()}`,
       author: author.trim(),
       rating,
-      date: "تقييم العميل",
+      date: "تقييم عميل جديد",
       text: text.trim(),
       source: business.locationLabel,
+      status: "pending",
     };
 
-    addReview(newReview);
+    const res = await addReview(newReview);
+    setSubmitting(false);
+
+    if (!res.ok) {
+      setFormError(res.error || "تعذر إرسال التقييم، يرجى المحاولة لاحقاً.");
+      return;
+    }
+
+    playChime();
+    triggerHaptic(12);
     setAuthor("");
     setRating(5);
     setText("");
     setShowForm(false);
     setSubmittedNotice(true);
-    setTimeout(() => setSubmittedNotice(false), 4000);
+    setTimeout(() => setSubmittedNotice(false), 6000);
   };
 
   const totalCount =
     business.reviewCount +
-    Math.max(0, reviews.length - DEFAULT_BARBER_CONFIG.reviews.length);
+    Math.max(0, visibleReviews.length - DEFAULT_BARBER_CONFIG.reviews.length);
 
   return (
     <section
       id="reviews"
-      className="max-w-7xl 2xl:max-w-[1560px] mx-auto px-4 sm:px-6 lg:px-8 py-16 md:py-24 border-t border-black/[0.08]"
+      className="ultra-8k-container py-16 md:py-24 border-t border-black/[0.08]"
     >
       {/* Header with Adjacent Star Reputation Proof */}
       <DepthReveal3D yOffset={20} rotateXDeg={6}>
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-12">
           <div className="space-y-2.5 max-w-2xl bg-[#FFFFFF]/88 backdrop-blur-md border border-black/[0.08] rounded-2xl px-6 py-5 shadow-[0_10px_32px_rgba(0,0,0,0.04)]">
             <h2 className="font-serif text-2xl sm:text-4xl font-bold text-[#111111] tracking-tight text-balance">
-              03. آراء العملاء والسمعة
+              04. آراء العملاء والسمعة
             </h2>
             <p className="text-sm sm:text-base text-[#111111]/75 leading-relaxed">
               ثقة عملائنا في {business.locationLabel} هي سر تميزنا في القصات الدقيقة، التعقيم المستمر،
@@ -79,14 +106,34 @@ export default function ReviewsSection() {
 
             <div className="w-px h-8 bg-black/10" aria-hidden="true" />
 
-            <button
-              type="button"
-              onClick={() => setShowForm((prev) => !prev)}
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold bg-[#FFFFFF] hover:bg-[#D4AF37] text-[#111111] hover:text-[#0A0A0A] border border-black/15 hover:border-[#D4AF37] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[40px]"
-            >
-              <MessageSquarePlus className="w-4 h-4" aria-hidden="true" />
-              <span>{showForm ? "إغلاق النموذج" : "أضف تقييمك"}</span>
-            </button>
+            <div className="flex items-center gap-2">
+              <a
+                href={business.directionsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => {
+                  playClick();
+                  triggerHaptic(8);
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-[#FAF9F6] hover:bg-[#FBF6E6] text-[#111111]/85 hover:text-[#8A650B] border border-black/10 hover:border-[#D4AF37]/50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[40px]"
+              >
+                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>خرائط جوجل</span>
+              </a>
+
+              <button
+                type="button"
+                onClick={() => {
+                  playClick();
+                  triggerHaptic(8);
+                  setShowForm((prev) => !prev);
+                }}
+                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold bg-[#FFFFFF] hover:bg-[#D4AF37] text-[#111111] hover:text-[#0A0A0A] border border-black/15 hover:border-[#D4AF37] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[40px]"
+              >
+                <MessageSquarePlus className="w-4 h-4" aria-hidden="true" />
+                <span>{showForm ? "إغلاق النموذج" : "أضف تقييمك"}</span>
+              </button>
+            </div>
           </div>
         </div>
       </DepthReveal3D>
@@ -97,7 +144,7 @@ export default function ReviewsSection() {
           className="mb-6 p-4 rounded-xl bg-[#FFFFFF] border border-[#D4AF37]/50 text-sm text-[#111111] flex items-center gap-2.5 shadow-sm"
         >
           <Check className="w-4 h-4 text-[#D4AF37] shrink-0" aria-hidden="true" />
-          <span>شكراً لمشاركتنا تجربتك! تم نشر تقييمك في القائمة أدناه.</span>
+          <span>شكراً لمشاركتنا تجربتك! تم استلام تقييمك وسيظهر بعد اعتماد إدارة الصالون.</span>
         </div>
       )}
 
@@ -110,6 +157,12 @@ export default function ReviewsSection() {
           <h3 className="font-serif text-lg font-bold text-[#111111] text-balance">
             شاركنا رأيك في {business.name}
           </h3>
+
+          {formError && (
+            <div role="alert" className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
+              {formError}
+            </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
@@ -135,7 +188,10 @@ export default function ReviewsSection() {
                   <button
                     key={starVal}
                     type="button"
-                    onClick={() => setRating(starVal)}
+                    onClick={() => {
+                      playClick();
+                      setRating(starVal);
+                    }}
                     aria-label={`تقييم ${starVal} من 5 نجوم`}
                     className="p-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37] rounded"
                   >
@@ -171,9 +227,10 @@ export default function ReviewsSection() {
           <div className="flex items-center gap-3">
             <button
               type="submit"
-              className="px-5 py-2.5 bg-[#D4AF37] hover:bg-[#E6C575] text-[#0A0A0A] font-bold text-xs rounded-lg transition-colors cursor-pointer min-h-[40px]"
+              disabled={submitting}
+              className="px-5 py-2.5 bg-[#D4AF37] hover:bg-[#E6C575] text-[#0A0A0A] font-bold text-xs rounded-lg transition-colors cursor-pointer min-h-[40px] disabled:opacity-60"
             >
-              إرسال التقييم
+              {submitting ? "جاري الإرسال..." : "إرسال التقييم للمراجعة"}
             </button>
             <button
               type="button"
@@ -187,21 +244,26 @@ export default function ReviewsSection() {
       )}
 
       {/* Client Review Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {reviews.map((review, index) => {
-          const isLatin = /^[A-Za-z0-9\s().,!👑♥️'"-]+$/.test(review.text.trim());
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
+        {displayedReviews.map((review, index) => {
+          const trimmed = review.text.trim();
+          const hasArabic = /[\u0600-\u06FF]/.test(trimmed);
+          const hasLatin = /[A-Za-z]/.test(trimmed);
+          const isEmojiOnly = !hasArabic && !hasLatin;
+          const isLatinOnly = hasLatin && !hasArabic;
+          const isLatinAuthor = /^[A-Za-z0-9\s._'-]+$/.test(review.author.trim());
           return (
             <DepthReveal3D
               key={review.id}
-              delay={(index % 2) * 0.08}
-              yOffset={22}
-              rotateXDeg={7}
+              delay={(index % 3) * 0.06}
+              yOffset={20}
+              rotateXDeg={6}
               className="h-full"
             >
               <Tilt3DCard
-                maxTilt={5.5}
-                glowOpacity={0.16}
-                className="h-full bg-[#FFFFFF]/94 backdrop-blur-md border border-black/[0.08] hover:border-[#D4AF37]/60 rounded-2xl p-6 flex flex-col justify-between gap-5 shadow-[0_10px_32px_rgba(0,0,0,0.05)]"
+                maxTilt={5}
+                glowOpacity={0.14}
+                className="h-full bg-[#FFFFFF]/94 backdrop-blur-md border border-black/[0.08] hover:border-[#D4AF37]/60 rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-5 shadow-[0_10px_32px_rgba(0,0,0,0.05)]"
               >
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-2">
@@ -217,27 +279,74 @@ export default function ReviewsSection() {
                         />
                       ))}
                     </div>
-                    <span className="text-xs text-[#111111]/55">{review.date}</span>
+                    <span className="text-xs text-[#111111]/55 whitespace-nowrap">
+                      {review.date}
+                    </span>
                   </div>
 
                   <blockquote
-                    dir={isLatin ? "ltr" : "rtl"}
-                    className={`text-base sm:text-lg text-[#111111] leading-relaxed font-medium ${
-                      isLatin ? "text-left" : "text-right"
+                    dir={isLatinOnly ? "ltr" : "rtl"}
+                    className={`leading-relaxed font-medium text-[#111111] ${
+                      isEmojiOnly
+                        ? "text-2xl text-center py-2"
+                        : isLatinOnly
+                          ? "text-base text-left"
+                          : "text-base text-right"
                     }`}
                   >
-                    &ldquo;{review.text}&rdquo;
+                    {isEmojiOnly ? trimmed : <>&ldquo;{trimmed}&rdquo;</>}
                   </blockquote>
                 </div>
 
-                <div className="pt-4 border-t border-black/[0.08] flex items-center justify-between text-xs">
-                  <span className="font-semibold text-[#111111]">{review.author}</span>
-                  <span className="text-[#9E7711] font-semibold">{review.source}</span>
+                <div className="pt-4 border-t border-black/[0.08] flex items-center justify-between gap-3 text-xs">
+                  <span className="font-bold text-[#111111] truncate">
+                    {isLatinAuthor ? <bdi dir="ltr">{review.author}</bdi> : review.author}
+                  </span>
+                  <span className="text-[#9E7711] font-semibold text-end shrink-0">
+                    {review.source}
+                  </span>
                 </div>
               </Tilt3DCard>
             </DepthReveal3D>
           );
         })}
+      </div>
+
+      {/* Expand / Collapse All Real Google Maps Reviews + 13th Rating Note */}
+      <div className="mt-8 flex flex-col sm:flex-row items-center justify-between gap-4">
+        <p className="text-xs text-[#111111]/60 flex items-center gap-1.5 text-center sm:text-right">
+          <Star className="w-3.5 h-3.5 fill-[#D4AF37] text-[#D4AF37] shrink-0" aria-hidden="true" />
+          <span>
+            إضافةً إلى تقييم 5 نجوم من{" "}
+            <bdi dir="ltr" className="font-semibold text-[#111111]/80">
+              Saja Kott
+            </bdi>{" "}
+            على خرائط جوجل (منذ سنتين)
+          </span>
+        </p>
+
+        {hasMoreReviews && (
+          <button
+            type="button"
+            onClick={() => {
+              playClick();
+              triggerHaptic(8);
+              setShowAllReviews((prev) => !prev);
+            }}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#FFFFFF] hover:bg-[#FBF6E6] border border-[#D4AF37]/45 hover:border-[#D4AF37] text-xs font-bold text-[#111111] hover:text-[#8A650B] shadow-sm transition-colors cursor-pointer whitespace-nowrap min-h-[40px]"
+          >
+            <span>
+              {showAllReviews
+                ? "عرض أقل"
+                : `عرض جميع تقييمات جوجل (${visibleReviews.length})`}
+            </span>
+            {showAllReviews ? (
+              <ChevronUp className="w-4 h-4 shrink-0" aria-hidden="true" />
+            ) : (
+              <ChevronDown className="w-4 h-4 shrink-0" aria-hidden="true" />
+            )}
+          </button>
+        )}
       </div>
     </section>
   );

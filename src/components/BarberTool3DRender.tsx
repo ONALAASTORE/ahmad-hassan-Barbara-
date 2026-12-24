@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useId } from "react";
 import { ToolIconKey } from "../config/barberConfig";
 
 interface BarberTool3DRenderProps {
@@ -7,40 +7,53 @@ interface BarberTool3DRenderProps {
 }
 
 /**
- * High-definition 4K vector 3D studio renders for Ahmad Hassan Barber's core tools
+ * Ultra-HD 8K vector 3D studio renders for Ahmad Hassan Barber's core tools
  * (Cordless Clippers, Japanese Steel Shears, Straight Razor, Pomade & Clay Kit).
- * Uses pure SVG linear metallic gradients, non-scaling 1px hairlines, and Z-plane layering
- * so every curve stays razor-sharp at 100% through 400% (4K/Retina) DPI scaling.
+ * Uses scoped SVG metallic gradients (via useId), non-scaling 1px hairlines,
+ * studio sheen sweep, and multi-plane Z-depth layering so every curve stays
+ * razor-sharp across 1080p, 4K, and 8K HiDPI displays.
  */
 export default function BarberTool3DRender({
   iconKey,
   size = "lg",
 }: BarberTool3DRenderProps) {
+  const uid = useId().replace(/:/g, "");
   const isSmall = size === "sm";
   const boxClass = isSmall ? "w-14 h-14 rounded-xl" : "w-full h-36 sm:h-40 rounded-2xl";
 
+  const id = (name: string) => `${uid}-${name}`;
+
   return (
     <div
-      className={`relative ${boxClass} bg-[linear-gradient(155deg,#FFFFFF_0%,#F8F6F0_55%,#F3EEDB_100%)] border border-[#D4AF37]/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_10px_28px_rgba(212,175,55,0.12)] flex items-center justify-center overflow-hidden preserve-3d`}
+      className={`relative ${boxClass} studio-shimmer bg-[linear-gradient(155deg,#FFFFFF_0%,#F9F7F1_52%,#F2EBD5_100%)] border border-[#D4AF37]/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.98),0_12px_32px_rgba(212,175,55,0.14)] flex items-center justify-center overflow-hidden preserve-3d`}
     >
-      {/* Subtle Studio Backdrop Halo */}
+      {/* Subtle 8K Studio Backdrop Halo */}
       <div
         aria-hidden="true"
-        className="absolute inset-0 bg-[radial-gradient(circle_at_50%_42%,rgba(212,175,55,0.18),transparent_68%)] pointer-events-none"
+        className="absolute inset-0 bg-[radial-gradient(circle_at_50%_40%,rgba(212,175,55,0.22),rgba(255,250,235,0.14)_45%,transparent_72%)] pointer-events-none"
       />
 
-      {/* Recessed Ground Shadow Plane (Z = 4px) */}
+      {/* Recessed Ground Shadow Pedestal Plane (Z = 4px) */}
       <div
         aria-hidden="true"
         style={{ transform: "translateZ(4px)" }}
         className={`absolute bottom-2.5 ${
-          isSmall ? "w-8 h-1.5" : "w-24 h-2.5"
-        } rounded-full bg-black/10 blur-[3px] pointer-events-none`}
+          isSmall ? "w-9 h-1.5" : "w-28 h-3"
+        } rounded-full bg-black/14 blur-[3.5px] pointer-events-none tool-halo-pulse`}
       />
 
-      {/* Elevated Crisp Vector 3D Tool Plane (Z = 22px) */}
+      {/* Mid Brushed-Gold Architectural Bevel Ring (Z = 14px) */}
+      {!isSmall && (
+        <div
+          aria-hidden="true"
+          style={{ transform: "translateZ(14px)" }}
+          className="absolute w-28 h-28 rounded-full border border-[#D4AF37]/28 bg-[radial-gradient(circle,transparent_58%,rgba(212,175,55,0.08)_100%)] pointer-events-none"
+        />
+      )}
+
+      {/* Elevated Crisp Vector 3D Tool Plane (Z = 28px) */}
       <div
-        style={{ transform: "translateZ(22px)" }}
+        style={{ transform: "translateZ(28px)" }}
         className={`relative z-10 flex items-center justify-center ${
           isSmall ? "w-10 h-10" : "w-28 h-28"
         }`}
@@ -48,23 +61,23 @@ export default function BarberTool3DRender({
         {iconKey === "clippers" && (
           <svg
             viewBox="0 0 120 120"
-            className="w-full h-full drop-shadow-[0_10px_14px_rgba(0,0,0,0.14)]"
+            className="w-full h-full drop-shadow-[0_12px_16px_rgba(0,0,0,0.16)]"
             aria-hidden="true"
           >
             <defs>
-              <linearGradient id="clipperGold" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#FFF2B8" />
-                <stop offset="45%" stopColor="#D4AF37" />
+              <linearGradient id={id("clipperGold")} x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#FFF5CC" />
+                <stop offset="42%" stopColor="#D4AF37" />
                 <stop offset="100%" stopColor="#9A7110" />
               </linearGradient>
-              <linearGradient id="clipperBody" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#2A2C34" />
-                <stop offset="55%" stopColor="#141519" />
+              <linearGradient id={id("clipperBody")} x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#32353E" />
+                <stop offset="52%" stopColor="#141519" />
                 <stop offset="100%" stopColor="#090A0C" />
               </linearGradient>
-              <linearGradient id="bladeSteel" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#F9FAFB" />
-                <stop offset="50%" stopColor="#D1D5DB" />
+              <linearGradient id={id("bladeSteel")} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#FFFFFF" />
+                <stop offset="48%" stopColor="#D4D4D8" />
                 <stop offset="100%" stopColor="#9CA3AF" />
               </linearGradient>
             </defs>
@@ -77,7 +90,7 @@ export default function BarberTool3DRender({
                 width="38"
                 height="12"
                 rx="2"
-                fill="url(#bladeSteel)"
+                fill={`url(#${id("bladeSteel")})`}
                 stroke="#6B7280"
                 strokeWidth="0.9"
                 vectorEffect="non-scaling-stroke"
@@ -90,7 +103,7 @@ export default function BarberTool3DRender({
                 vectorEffect="non-scaling-stroke"
               />
               {/* Gold Guard Neck */}
-              <rect x="43" y="25" width="34" height="7" rx="1.5" fill="url(#clipperGold)" />
+              <rect x="43" y="25" width="34" height="7" rx="1.5" fill={`url(#${id("clipperGold")})`} />
               {/* Brushed Dark Metallic Clipper Body */}
               <rect
                 x="41"
@@ -98,19 +111,21 @@ export default function BarberTool3DRender({
                 width="38"
                 height="66"
                 rx="11"
-                fill="url(#clipperBody)"
-                stroke="#3F424D"
+                fill={`url(#${id("clipperBody")})`}
+                stroke="#4B505E"
                 strokeWidth="1"
                 vectorEffect="non-scaling-stroke"
               />
+              {/* Specular Vertical Rim Highlight */}
+              <rect x="45" y="36" width="3" height="54" rx="1.5" fill="#FFFFFF" opacity="0.16" />
               {/* Center Gold Spine & Power Emblem */}
-              <rect x="52" y="39" width="16" height="44" rx="8" fill="url(#clipperGold)" opacity="0.94" />
+              <rect x="52" y="39" width="16" height="44" rx="8" fill={`url(#${id("clipperGold")})`} opacity="0.96" />
               <circle cx="60" cy="52" r="4" fill="#111111" />
               <circle cx="60" cy="52" r="1.6" fill="#FFF3C4" />
               {/* Taper Lever */}
               <path
                 d="M36 33h6v14l-5 2z"
-                fill="url(#clipperGold)"
+                fill={`url(#${id("clipperGold")})`}
                 stroke="#8A640B"
                 strokeWidth="0.8"
                 vectorEffect="non-scaling-stroke"
@@ -121,7 +136,7 @@ export default function BarberTool3DRender({
                 cy="101"
                 r="4.5"
                 fill="none"
-                stroke="url(#clipperGold)"
+                stroke={`url(#${id("clipperGold")})`}
                 strokeWidth="2.2"
                 vectorEffect="non-scaling-stroke"
               />
@@ -132,18 +147,18 @@ export default function BarberTool3DRender({
         {iconKey === "shears" && (
           <svg
             viewBox="0 0 120 120"
-            className="w-full h-full drop-shadow-[0_10px_14px_rgba(0,0,0,0.14)]"
+            className="w-full h-full drop-shadow-[0_12px_16px_rgba(0,0,0,0.16)]"
             aria-hidden="true"
           >
             <defs>
-              <linearGradient id="steelBladeA" x1="0" y1="0" x2="1" y2="1">
+              <linearGradient id={id("steelBladeA")} x1="0" y1="0" x2="1" y2="1">
                 <stop offset="0%" stopColor="#FFFFFF" />
-                <stop offset="50%" stopColor="#D4D4D8" />
+                <stop offset="50%" stopColor="#D8D8DC" />
                 <stop offset="100%" stopColor="#71717A" />
               </linearGradient>
-              <linearGradient id="shearsGold" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#FFF0B0" />
-                <stop offset="50%" stopColor="#D4AF37" />
+              <linearGradient id={id("shearsGold")} x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#FFF4BE" />
+                <stop offset="48%" stopColor="#D4AF37" />
                 <stop offset="100%" stopColor="#997011" />
               </linearGradient>
             </defs>
@@ -151,7 +166,7 @@ export default function BarberTool3DRender({
             {/* Left Blade */}
             <path
               d="M60 56 L30 16 C28 14 33 12 37 16 L66 54 Z"
-              fill="url(#steelBladeA)"
+              fill={`url(#${id("steelBladeA")})`}
               stroke="#52525B"
               strokeWidth="0.9"
               vectorEffect="non-scaling-stroke"
@@ -159,7 +174,7 @@ export default function BarberTool3DRender({
             {/* Right Blade */}
             <path
               d="M60 56 L90 16 C92 14 87 12 83 16 L54 54 Z"
-              fill="url(#steelBladeA)"
+              fill={`url(#${id("steelBladeA")})`}
               stroke="#52525B"
               strokeWidth="0.9"
               vectorEffect="non-scaling-stroke"
@@ -167,11 +182,11 @@ export default function BarberTool3DRender({
             {/* Gold Shank & Tension Screw */}
             <path
               d="M55 55 L42 82 M65 55 L78 82"
-              stroke="url(#shearsGold)"
+              stroke={`url(#${id("shearsGold")})`}
               strokeWidth="4.2"
               strokeLinecap="round"
             />
-            <circle cx="60" cy="54" r="5" fill="url(#shearsGold)" stroke="#7C590A" strokeWidth="1" />
+            <circle cx="60" cy="54" r="5" fill={`url(#${id("shearsGold")})`} stroke="#7C590A" strokeWidth="1" />
             <circle cx="60" cy="54" r="1.8" fill="#18181B" />
             {/* Finger Rings */}
             <circle
@@ -179,7 +194,7 @@ export default function BarberTool3DRender({
               cy="91"
               r="11"
               fill="none"
-              stroke="url(#shearsGold)"
+              stroke={`url(#${id("shearsGold")})`}
               strokeWidth="4.5"
             />
             <circle
@@ -187,14 +202,14 @@ export default function BarberTool3DRender({
               cy="91"
               r="11"
               fill="none"
-              stroke="url(#shearsGold)"
+              stroke={`url(#${id("shearsGold")})`}
               strokeWidth="4.5"
             />
             {/* Tang Rest */}
             <path
               d="M89 100 Q96 105 99 98"
               fill="none"
-              stroke="url(#shearsGold)"
+              stroke={`url(#${id("shearsGold")})`}
               strokeWidth="2.8"
               strokeLinecap="round"
             />
@@ -204,22 +219,22 @@ export default function BarberTool3DRender({
         {iconKey === "razor" && (
           <svg
             viewBox="0 0 120 120"
-            className="w-full h-full drop-shadow-[0_10px_14px_rgba(0,0,0,0.14)]"
+            className="w-full h-full drop-shadow-[0_12px_16px_rgba(0,0,0,0.16)]"
             aria-hidden="true"
           >
             <defs>
-              <linearGradient id="razorHandle" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#27272A" />
+              <linearGradient id={id("razorHandle")} x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#323338" />
                 <stop offset="50%" stopColor="#111113" />
                 <stop offset="100%" stopColor="#3F3F46" />
               </linearGradient>
-              <linearGradient id="razorEdge" x1="0" y1="0" x2="1" y2="1">
+              <linearGradient id={id("razorEdge")} x1="0" y1="0" x2="1" y2="1">
                 <stop offset="0%" stopColor="#FFFFFF" />
                 <stop offset="55%" stopColor="#E4E4E7" />
                 <stop offset="100%" stopColor="#9CA3AF" />
               </linearGradient>
-              <linearGradient id="razorGold" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#FFF2BA" />
+              <linearGradient id={id("razorGold")} x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#FFF5C4" />
                 <stop offset="50%" stopColor="#D4AF37" />
                 <stop offset="100%" stopColor="#9E7410" />
               </linearGradient>
@@ -228,7 +243,7 @@ export default function BarberTool3DRender({
             {/* Open Blade */}
             <path
               d="M36 52 L88 22 C93 20 97 23 95 28 L88 38 L42 62 Z"
-              fill="url(#razorEdge)"
+              fill={`url(#${id("razorEdge")})`}
               stroke="#6B7280"
               strokeWidth="0.9"
               vectorEffect="non-scaling-stroke"
@@ -236,51 +251,51 @@ export default function BarberTool3DRender({
             {/* Gold Spine */}
             <path
               d="M36 52 L89 22"
-              stroke="url(#razorGold)"
+              stroke={`url(#${id("razorGold")})`}
               strokeWidth="3.2"
               strokeLinecap="round"
             />
             {/* Brushed Ebony & Gold Handle */}
             <path
               d="M35 55 L82 88 C88 92 85 101 77 98 L28 65 C24 62 29 53 35 55 Z"
-              fill="url(#razorHandle)"
-              stroke="url(#razorGold)"
+              fill={`url(#${id("razorHandle")})`}
+              stroke={`url(#${id("razorGold")})`}
               strokeWidth="1.2"
               vectorEffect="non-scaling-stroke"
             />
             {/* Pivot Pin */}
-            <circle cx="34" cy="59" r="3.8" fill="url(#razorGold)" />
-            <circle cx="79" cy="93" r="2.2" fill="url(#razorGold)" />
+            <circle cx="34" cy="59" r="3.8" fill={`url(#${id("razorGold")})`} />
+            <circle cx="79" cy="93" r="2.2" fill={`url(#${id("razorGold")})`} />
           </svg>
         )}
 
         {iconKey === "styling" && (
           <svg
             viewBox="0 0 120 120"
-            className="w-full h-full drop-shadow-[0_10px_14px_rgba(0,0,0,0.14)]"
+            className="w-full h-full drop-shadow-[0_12px_16px_rgba(0,0,0,0.16)]"
             aria-hidden="true"
           >
             <defs>
-              <linearGradient id="jarGold" x1="0" y1="0" x2="1" y2="0">
+              <linearGradient id={id("jarGold")} x1="0" y1="0" x2="1" y2="0">
                 <stop offset="0%" stopColor="#B88E1E" />
-                <stop offset="35%" stopColor="#F8E7A2" />
+                <stop offset="35%" stopColor="#FAF0BE" />
                 <stop offset="70%" stopColor="#D4AF37" />
                 <stop offset="100%" stopColor="#9A7110" />
               </linearGradient>
-              <linearGradient id="jarBody" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#262830" />
-                <stop offset="60%" stopColor="#121317" />
+              <linearGradient id={id("jarBody")} x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#32353E" />
+                <stop offset="58%" stopColor="#121317" />
                 <stop offset="100%" stopColor="#090A0C" />
               </linearGradient>
-              <linearGradient id="combSteel" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#F4F4F5" />
+              <linearGradient id={id("combSteel")} x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#FFFFFF" />
                 <stop offset="100%" stopColor="#A1A1AA" />
               </linearGradient>
             </defs>
 
             {/* Carbon & Gold Barber Comb Behind Pomade Jar */}
             <g transform="rotate(18 78 52)">
-              <rect x="70" y="18" width="16" height="68" rx="3" fill="url(#combSteel)" stroke="#52525B" strokeWidth="0.9" />
+              <rect x="70" y="18" width="16" height="68" rx="3" fill={`url(#${id("combSteel")})`} stroke="#52525B" strokeWidth="0.9" />
               <path
                 d="M70 24h7 M70 29h7 M70 34h7 M70 39h7 M70 44h7 M70 49h7 M70 54h7 M70 59h7 M70 64h7 M70 69h7 M70 74h7 M70 79h7"
                 stroke="#27272A"
@@ -296,8 +311,8 @@ export default function BarberTool3DRender({
               width="62"
               height="42"
               rx="8"
-              fill="url(#jarBody)"
-              stroke="#3F424D"
+              fill={`url(#${id("jarBody")})`}
+              stroke="#4B505E"
               strokeWidth="1"
               vectorEffect="non-scaling-stroke"
             />
@@ -308,13 +323,13 @@ export default function BarberTool3DRender({
               width="66"
               height="14"
               rx="5"
-              fill="url(#jarGold)"
+              fill={`url(#${id("jarGold")})`}
               stroke="#8A640B"
               strokeWidth="0.9"
               vectorEffect="non-scaling-stroke"
             />
             {/* Crest Label */}
-            <rect x="31" y="63" width="44" height="21" rx="4" fill="url(#jarGold)" opacity="0.92" />
+            <rect x="31" y="63" width="44" height="21" rx="4" fill={`url(#${id("jarGold")})`} opacity="0.95" />
             <path d="M41 73h24 M45 78h16" stroke="#111111" strokeWidth="2" strokeLinecap="round" />
           </svg>
         )}

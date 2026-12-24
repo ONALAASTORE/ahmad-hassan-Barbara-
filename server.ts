@@ -20,6 +20,7 @@ const SESSION_SIGNING_KEY =
 const DATA_DIR = path.resolve(process.cwd(), "data");
 const CONFIG_DATA_PATH = path.resolve(DATA_DIR, "barber-site-data.json");
 const GUEST_REVIEWS_PATH = path.resolve(DATA_DIR, "barber-guest-reviews.json");
+const APPOINTMENTS_PATH = path.resolve(DATA_DIR, "barber-appointments.json");
 const ADMIN_AUTH_PATH = path.resolve(DATA_DIR, "barber-admin-auth.json");
 const UPLOADS_DIR = path.resolve(process.cwd(), "public", "assets", "uploads");
 
@@ -154,6 +155,55 @@ async function writeGuestReviews(reviews: Record<string, unknown>[]): Promise<vo
   await fs.writeFile(GUEST_REVIEWS_PATH, JSON.stringify(reviews, null, 2), "utf8");
 }
 
+async function readAppointments(): Promise<Record<string, unknown>[]> {
+  try {
+    const raw = await fs.readFile(APPOINTMENTS_PATH, "utf8");
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+async function writeAppointments(items: Record<string, unknown>[]): Promise<void> {
+  await fs.mkdir(DATA_DIR, { recursive: true });
+  await fs.writeFile(APPOINTMENTS_PATH, JSON.stringify(items, null, 2), "utf8");
+}
+
+const VALID_APPOINTMENT_STATUSES = new Set(["pending", "confirmed", "completed", "cancelled"]);
+const VALID_FAQ_CATEGORIES = new Set(["booking", "grooming", "policies"]);
+const VALID_HIGHLIGHT_ICONS = new Set(["scissors", "sparkles", "star", "clock", "shield", "mappin"]);
+const VALID_REVIEW_STATUSES = new Set(["approved", "pending", "hidden"]);
+const VALID_WORKING_DAY_KEYS = new Set(["mon", "tue", "wed", "thu", "fri", "sat", "sun"]);
+const VALID_ANNOUNCEMENT_TONES = new Set(["gold", "closed", "info"]);
+
+// Simple per-IP in-memory rate limiter for public booking requests (max 6 per 10 min)
+const PUBLIC_BOOKING_WINDOW_MS = 10 * 60 * 1000;
+const PUBLIC_BOOKING_MAX_PER_WINDOW = 6;
+const publicBookingRateMap = new Map<string, number[]>();
+
+function isPublicBookingRateLimited(key: string): boolean {
+  const now = Date.now();
+  const timestamps = (publicBookingRateMap.get(key) || []).filter(
+    (ts) => now - ts < PUBLIC_BOOKING_WINDOW_MS
+  );
+  if (timestamps.length >= PUBLIC_BOOKING_MAX_PER_WINDOW) {
+    publicBookingRateMap.set(key, timestamps);
+    return true;
+  }
+  timestamps.push(now);
+  publicBookingRateMap.set(key, timestamps);
+  // Prevent unbounded memory growth
+  if (publicBookingRateMap.size > 500) {
+    for (const [k, list] of publicBookingRateMap.entries()) {
+      if (list.every((ts) => now - ts >= PUBLIC_BOOKING_WINDOW_MS)) {
+        publicBookingRateMap.delete(k);
+      }
+    }
+  }
+  return false;
+}
+
 function isSafeString(val: unknown, maxLen = 500): val is string {
   return typeof val === "string" && val.length <= maxLen;
 }
@@ -179,8 +229,23 @@ function sanitizeConfigUrl(url: unknown): string {
 // ----------------------------------------------------------------------------
 app.get("/api/config", async (_req, res) => {
   const saved = await readStoredSiteConfig();
-  const guestReviews = saved ? [] : await readGuestReviews();
-  return res.json({ config: saved, guestReviews });
+  if (!saved) {
+    return res.json({ config: null, guestReviews: [] });
+  }
+  // Filter out pending or hidden reviews from the public response
+  const publicReviews = Array.isArray(saved.reviews)
+    ? saved.reviews.filter((r) => {
+        const rev = r as Record<string, unknown>;
+        return rev?.status !== "pending" && rev?.status !== "hidden";
+      })
+    : [];
+  return res.json({ config: { ...saved, reviews: publicReviews }, guestReviews: [] });
+});
+
+// Admin endpoint returning the complete config including hidden reviews
+app.get("/api/admin/config", requireAdmin, async (_req, res) => {
+  const saved = await readStoredSiteConfig();
+  return res.json({ config: saved });
 });
 
 app.put("/api/config", requireAdmin, async (req, res) => {
@@ -190,10 +255,20 @@ app.put("/api/config", requireAdmin, async (req, res) => {
       return res.status(400).json({ error: "صيغة بيانات الإعدادات غير صالحة." });
     }
 
-    const { business, brandImages, services, tools, gallery, reviews } = incoming as Record<
-      string,
-      unknown
-    >;
+    const {
+      business,
+      brandImages,
+      heroHighlights,
+      workingDays,
+      faqs,
+      services,
+      combos,
+      tools,
+      gallery,
+      beforeAfter,
+      stylePresets,
+      reviews,
+    } = incoming as Record<string, unknown>;
 
     if (
       !business ||
@@ -217,8 +292,16 @@ app.put("/api/config", requireAdmin, async (req, res) => {
     const sanitizedBusiness = {
       ...b,
       instagramUrl: sanitizeConfigUrl(b.instagramUrl) || "https://www.instagram.com/barber_ahmad_hassan/",
-      directionsUrl: sanitizeConfigUrl(b.directionsUrl) || "https://maps.google.com/?q=JCH2%2B43,+Jadra,+Mount+Lebanon,+Lebanon",
-      mapEmbedUrl: sanitizeConfigUrl(b.mapEmbedUrl) || "",
+      directionsUrl: sanitizeConfigUrl(b.directionsUrl) || "https://maps.app.goo.gl/WPtLEFoEEGkLBtwC7",
+      mapEmbedUrl:
+        sanitizeConfigUrl(b.mapEmbedUrl) ||
+        "https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d1660!2d35.4030927!3d33.6279679!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x151ee5abcbb7a987%3A0x7156726e0c60a9ca!2sAhmad%20Hassan%20Barber!5e0!3m2!1sar!2slb!4v1733340000000!5m2!1sar!2slb",
+      announcementEnabled: Boolean(b.announcementEnabled),
+      announcementText: isSafeString(b.announcementText, 240) ? b.announcementText.trim() : "",
+      announcementTone:
+        typeof b.announcementTone === "string" && VALID_ANNOUNCEMENT_TONES.has(b.announcementTone)
+          ? b.announcementTone
+          : "closed",
     };
 
     const bi = brandImages as Record<string, unknown>;
@@ -234,6 +317,57 @@ app.put("/api/config", requireAdmin, async (req, res) => {
         "/assets/aistudio/938067686_1168138162239264_7815526765408240991_n_f0bc63df.jpg",
     };
 
+    const sanitizedHighlights = Array.isArray(heroHighlights)
+      ? heroHighlights.slice(0, 6).map((h, idx) => {
+          const item = h as Record<string, unknown>;
+          const iconKey =
+            typeof item.iconKey === "string" && VALID_HIGHLIGHT_ICONS.has(item.iconKey)
+              ? item.iconKey
+              : "scissors";
+          return {
+            id: isSafeString(item.id, 60) && item.id.trim() ? item.id.trim() : `hl-${idx}`,
+            iconKey,
+            title: isSafeString(item.title, 100) ? item.title.trim() : "",
+            desc: isSafeString(item.desc, 220) ? item.desc.trim() : "",
+          };
+        })
+      : undefined;
+
+    const sanitizedWorkingDays = Array.isArray(workingDays)
+      ? workingDays
+          .slice(0, 7)
+          .filter((d) => {
+            const item = d as Record<string, unknown>;
+            return typeof item?.key === "string" && VALID_WORKING_DAY_KEYS.has(item.key);
+          })
+          .map((d) => {
+            const item = d as Record<string, unknown>;
+            return {
+              key: item.key,
+              labelAr: isSafeString(item.labelAr, 40) ? item.labelAr.trim() : String(item.key),
+              isOpen: Boolean(item.isOpen),
+              hours: isSafeString(item.hours, 100) ? item.hours.trim() : "",
+            };
+          })
+      : undefined;
+
+    const sanitizedFaqs = Array.isArray(faqs)
+      ? faqs.slice(0, 40).map((f, idx) => {
+          const item = f as Record<string, unknown>;
+          const cat =
+            typeof item.category === "string" && VALID_FAQ_CATEGORIES.has(item.category)
+              ? item.category
+              : "booking";
+          return {
+            id: isSafeString(item.id, 60) && item.id.trim() ? item.id.trim() : `faq-${idx}`,
+            category: cat,
+            categoryLabel: isSafeString(item.categoryLabel, 60) ? item.categoryLabel.trim() : "",
+            question: isSafeString(item.question, 240) ? item.question.trim() : "",
+            answer: isSafeString(item.answer, 1000) ? item.answer.trim() : "",
+          };
+        })
+      : undefined;
+
     const sanitizedServices = services.slice(0, 50).map((s) => {
       const item = s as Record<string, unknown>;
       return {
@@ -241,6 +375,25 @@ app.put("/api/config", requireAdmin, async (req, res) => {
         featuredImage: item.featuredImage ? sanitizeConfigUrl(item.featuredImage) || undefined : undefined,
       };
     });
+
+    const sanitizedCombos = Array.isArray(combos)
+      ? combos.slice(0, 30).map((c, idx) => {
+          const item = c as Record<string, unknown>;
+          return {
+            id: isSafeString(item.id, 60) && item.id.trim() ? item.id.trim() : `combo-${idx}`,
+            name: isSafeString(item.name, 120) ? item.name.trim() : "",
+            badge: isSafeString(item.badge, 40) ? item.badge.trim() : "",
+            duration: isSafeString(item.duration, 40) ? item.duration.trim() : "",
+            includedItems: Array.isArray(item.includedItems)
+              ? item.includedItems.slice(0, 10).map((inc) => String(inc).slice(0, 120))
+              : [],
+            regularPriceLbp: isSafeString(item.regularPriceLbp, 40) ? item.regularPriceLbp.trim() : "",
+            comboPriceLbp: isSafeString(item.comboPriceLbp, 40) ? item.comboPriceLbp.trim() : "",
+            description: isSafeString(item.description, 320) ? item.description.trim() : "",
+            featured: Boolean(item.featured),
+          };
+        })
+      : undefined;
 
     const sanitizedGallery = gallery.slice(0, 50).map((g) => {
       const item = g as Record<string, unknown>;
@@ -251,17 +404,79 @@ app.put("/api/config", requireAdmin, async (req, res) => {
       };
     });
 
+    const sanitizedBeforeAfter = Array.isArray(beforeAfter)
+      ? beforeAfter.slice(0, 20).map((bItem, idx) => {
+          const item = bItem as Record<string, unknown>;
+          return {
+            id: isSafeString(item.id, 60) && item.id.trim() ? item.id.trim() : `ba-${idx}`,
+            category: isSafeString(item.category, 30) ? item.category : "fades",
+            categoryLabel: isSafeString(item.categoryLabel, 60) ? item.categoryLabel.trim() : "",
+            title: isSafeString(item.title, 120) ? item.title.trim() : "",
+            subtitle: isSafeString(item.subtitle, 160) ? item.subtitle.trim() : "",
+            beforeImage: sanitizeConfigUrl(item.beforeImage) || "/assets/before-after/fade-before.jpg",
+            afterImage: sanitizeConfigUrl(item.afterImage) || "/assets/before-after/fade-after.jpg",
+            styleNote: isSafeString(item.styleNote, 320) ? item.styleNote.trim() : "",
+          };
+        })
+      : undefined;
+
+    const sanitizedStylePresets = Array.isArray(stylePresets)
+      ? stylePresets.slice(0, 12).map((pItem, idx) => {
+          const item = pItem as Record<string, unknown>;
+          const safeAfter =
+            sanitizeConfigUrl(item.afterImage) || "/assets/before-after/fade-after.jpg";
+          const safeThumb = sanitizeConfigUrl(item.thumb) || safeAfter;
+          const safeSampleBefore = item.sampleBeforeImage
+            ? sanitizeConfigUrl(item.sampleBeforeImage) || undefined
+            : undefined;
+          return {
+            id: isSafeString(item.id, 60) && item.id.trim() ? item.id.trim() : `style-${idx}`,
+            shortLabel: isSafeString(item.shortLabel, 40) ? item.shortLabel.trim() : "ستايل",
+            categoryLabel: isSafeString(item.categoryLabel, 60) ? item.categoryLabel.trim() : "",
+            title: isSafeString(item.title, 120) ? item.title.trim() : "",
+            subtitle: isSafeString(item.subtitle, 180) ? item.subtitle.trim() : "",
+            styleNote: isSafeString(item.styleNote, 360) ? item.styleNote.trim() : "",
+            thumb: safeThumb,
+            ...(safeSampleBefore ? { sampleBeforeImage: safeSampleBefore } : {}),
+            afterImage: safeAfter,
+            isRealPair: Boolean(item.isRealPair),
+          };
+        })
+      : undefined;
+
+    const sanitizedReviews = reviews.slice(0, 120).map((r, idx) => {
+      const item = r as Record<string, unknown>;
+      const status =
+        typeof item.status === "string" && VALID_REVIEW_STATUSES.has(item.status)
+          ? item.status
+          : "approved";
+      return {
+        id: isSafeString(item.id, 80) && item.id.trim() ? item.id.trim() : `rev-${idx}`,
+        author: isSafeString(item.author, 80) ? item.author.trim() : "عميل الصالون",
+        rating: Math.min(5, Math.max(1, Math.round(Number(item.rating) || 5))),
+        date: isSafeString(item.date, 60) ? item.date.trim() : "تقييم جوجل",
+        text: isSafeString(item.text, 400) ? item.text.trim() : "",
+        source: isSafeString(item.source, 80) ? item.source.trim() : "جدرا، جبل لبنان",
+        status,
+      };
+    });
+
     const cleanConfig = {
       business: sanitizedBusiness,
       brandImages: sanitizedBrandImages,
+      ...(sanitizedHighlights ? { heroHighlights: sanitizedHighlights } : {}),
+      ...(sanitizedWorkingDays ? { workingDays: sanitizedWorkingDays } : {}),
+      ...(sanitizedFaqs ? { faqs: sanitizedFaqs } : {}),
       services: sanitizedServices,
+      ...(sanitizedCombos ? { combos: sanitizedCombos } : {}),
       tools: tools.slice(0, 12),
       gallery: sanitizedGallery,
-      reviews: reviews.slice(0, 100),
+      ...(sanitizedBeforeAfter ? { beforeAfter: sanitizedBeforeAfter } : {}),
+      ...(sanitizedStylePresets ? { stylePresets: sanitizedStylePresets } : {}),
+      reviews: sanitizedReviews,
     };
 
     await writeStoredSiteConfig(cleanConfig);
-    await fs.rm(GUEST_REVIEWS_PATH, { force: true });
     return res.json({ ok: true, config: cleanConfig });
   } catch (error) {
     console.error("Failed to save site config:", error);
@@ -280,7 +495,7 @@ app.post("/api/config/reset", requireAdmin, async (_req, res) => {
   }
 });
 
-// Guest review submission endpoint (public, validated)
+// Guest review submission endpoint (public, validated, queued for admin approval)
 app.post("/api/reviews", async (req, res) => {
   try {
     const { author, rating, text, source } = req.body || {};
@@ -294,27 +509,210 @@ app.post("/api/reviews", async (req, res) => {
     }
     const cleanRating = Math.min(5, Math.max(1, Math.round(Number(rating) || 5)));
     const newReview = {
-      id: `rev-${Date.now()}`,
+      id: `rev-${Date.now()}-${crypto.randomBytes(2).toString("hex")}`,
       author: author.trim(),
       rating: cleanRating,
-      date: "تقييم العميل",
+      date: "تقييم عميل جديد",
       text: text.trim(),
       source: isSafeString(source, 80) && source.trim() ? source.trim() : "جدرا، جبل لبنان",
+      status: "pending",
     };
 
-    const existing = await readStoredSiteConfig();
-    if (existing && Array.isArray(existing.reviews)) {
-      existing.reviews = [newReview, ...existing.reviews.slice(0, 99)];
-      await writeStoredSiteConfig(existing);
-    } else {
-      const existingGuest = await readGuestReviews();
-      await writeGuestReviews([newReview, ...existingGuest.slice(0, 99)]);
-    }
+    const existingPending = await readGuestReviews();
+    await writeGuestReviews([newReview, ...existingPending.slice(0, 99)]);
 
-    return res.json({ ok: true, review: newReview });
+    return res.json({ ok: true, pendingModeration: true, reviewId: newReview.id });
   } catch (error) {
     console.error("Failed to save review:", error);
     return res.status(500).json({ error: "تعذر إرسال التقييم." });
+  }
+});
+
+// Protected review moderation queue endpoints
+app.get("/api/admin/reviews", requireAdmin, async (_req, res) => {
+  try {
+    const pending = await readGuestReviews();
+    return res.json({ pending });
+  } catch (error) {
+    console.error("Failed to load pending reviews:", error);
+    return res.status(500).json({ error: "تعذر تحميل التقييمات المنتظرة." });
+  }
+});
+
+app.post("/api/admin/reviews/:id/moderate", requireAdmin, async (req, res) => {
+  try {
+    const targetId = String(req.params.id || "").trim();
+    const action = String(req.body?.action || "").trim();
+    if (!targetId || !["approve", "hide", "delete"].includes(action)) {
+      return res.status(400).json({ error: "طلب المراجعة غير صالح." });
+    }
+
+    const pending = await readGuestReviews();
+    const found = pending.find((r) => r.id === targetId);
+    if (!found) {
+      return res.status(404).json({ error: "التقييم غير موجود في قائمة الانتظار." });
+    }
+
+    const remainingPending = pending.filter((r) => r.id !== targetId);
+    await writeGuestReviews(remainingPending);
+
+    let approvedReview: Record<string, unknown> | null = null;
+    let persistedToConfig = false;
+    if (action === "approve") {
+      approvedReview = {
+        ...found,
+        date: "تقييم عميل موثق",
+        status: "approved",
+      };
+      const existingConfig = await readStoredSiteConfig();
+      if (existingConfig) {
+        const currentReviews = Array.isArray(existingConfig.reviews) ? existingConfig.reviews : [];
+        existingConfig.reviews = [approvedReview, ...currentReviews.slice(0, 119)];
+        await writeStoredSiteConfig(existingConfig);
+        persistedToConfig = true;
+      }
+    }
+
+    return res.json({
+      ok: true,
+      pending: remainingPending,
+      approvedReview,
+      persistedToConfig,
+    });
+  } catch (error) {
+    console.error("Failed to moderate review:", error);
+    return res.status(500).json({ error: "تعذر تحديث حالة التقييم." });
+  }
+});
+
+// Public Guest Appointment Request Endpoint (validated, rate-limited, strictly forced to 'pending')
+app.post("/api/appointments", async (req, res) => {
+  try {
+    const clientIp =
+      (typeof req.headers["x-forwarded-for"] === "string"
+        ? req.headers["x-forwarded-for"].split(",")[0].trim()
+        : req.socket?.remoteAddress) || "unknown";
+    if (isPublicBookingRateLimited(clientIp)) {
+      return res.status(429).json({
+        error: "تم إرسال عدة طلبات خلال وقت قصير. يرجى الانتظار قليلاً أو التواصل عبر واتساب.",
+      });
+    }
+
+    const { clientName, phone, serviceName, preferredDay, preferredTime, notes } =
+      req.body || {};
+    if (!isSafeString(clientName, 80) || !clientName.trim()) {
+      return res.status(400).json({ error: "يرجى إدخال الاسم الكريم." });
+    }
+    if (!isSafeString(phone, 40) || phone.replace(/[^0-9]/g, "").length < 6) {
+      return res.status(400).json({ error: "يرجى إدخال رقم هاتف أو واتساب صالح." });
+    }
+    if (!isSafeString(serviceName, 160)) {
+      return res.status(400).json({ error: "اسم الخدمة غير صالح." });
+    }
+
+    const entry = {
+      id: `appt-${Date.now()}-${crypto.randomBytes(2).toString("hex")}`,
+      clientName: clientName.trim(),
+      phone: phone.trim(),
+      serviceName: serviceName.trim(),
+      preferredDay: isSafeString(preferredDay, 40) ? preferredDay.trim() : "",
+      preferredTime: isSafeString(preferredTime, 40) ? preferredTime.trim() : "",
+      notes: isSafeString(notes, 400) ? notes.trim() : "",
+      status: "pending",
+      createdAt: new Date().toISOString(),
+    };
+
+    const existing = await readAppointments();
+    const updated = [entry, ...existing.slice(0, 199)];
+    await writeAppointments(updated);
+    return res.status(201).json({ ok: true, id: entry.id, status: "pending" });
+  } catch (error) {
+    console.error("Failed to create public appointment:", error);
+    return res.status(500).json({ error: "تعذر إرسال طلب الموعد حالياً." });
+  }
+});
+
+// Protected Appointment Requests / WhatsApp Inquiries Management
+app.get("/api/admin/appointments", requireAdmin, async (_req, res) => {
+  try {
+    const items = await readAppointments();
+    return res.json({ appointments: items });
+  } catch (error) {
+    console.error("Failed to read appointments:", error);
+    return res.status(500).json({ error: "تعذر تحميل طلبات المواعيد." });
+  }
+});
+
+app.post("/api/admin/appointments", requireAdmin, async (req, res) => {
+  try {
+    const { clientName, phone, serviceName, preferredDay, preferredTime, notes, status } =
+      req.body || {};
+    if (!isSafeString(clientName, 80) || !clientName.trim()) {
+      return res.status(400).json({ error: "اسم العميل مطلوب." });
+    }
+    const cleanStatus =
+      typeof status === "string" && VALID_APPOINTMENT_STATUSES.has(status) ? status : "pending";
+    const entry = {
+      id: `appt-${Date.now()}-${crypto.randomBytes(2).toString("hex")}`,
+      clientName: clientName.trim(),
+      phone: isSafeString(phone, 40) ? phone.trim() : "",
+      serviceName: isSafeString(serviceName, 120) ? serviceName.trim() : "",
+      preferredDay: isSafeString(preferredDay, 40) ? preferredDay.trim() : "",
+      preferredTime: isSafeString(preferredTime, 40) ? preferredTime.trim() : "",
+      notes: isSafeString(notes, 400) ? notes.trim() : "",
+      status: cleanStatus,
+      createdAt: new Date().toISOString(),
+    };
+    const existing = await readAppointments();
+    const updated = [entry, ...existing.slice(0, 199)];
+    await writeAppointments(updated);
+    return res.json({ ok: true, appointment: entry, appointments: updated });
+  } catch (error) {
+    console.error("Failed to create appointment:", error);
+    return res.status(500).json({ error: "تعذر إضافة طلب الموعد." });
+  }
+});
+
+app.patch("/api/admin/appointments/:id", requireAdmin, async (req, res) => {
+  try {
+    const targetId = String(req.params.id || "").trim();
+    const { status, preferredDay, preferredTime, notes, serviceName } = req.body || {};
+    const existing = await readAppointments();
+    const idx = existing.findIndex((item) => item.id === targetId);
+    if (idx === -1) {
+      return res.status(404).json({ error: "طلب الموعد غير موجود." });
+    }
+    const current = existing[idx];
+    const nextEntry = {
+      ...current,
+      ...(typeof status === "string" && VALID_APPOINTMENT_STATUSES.has(status) ? { status } : {}),
+      ...(isSafeString(preferredDay, 40) ? { preferredDay: preferredDay.trim() } : {}),
+      ...(isSafeString(preferredTime, 40) ? { preferredTime: preferredTime.trim() } : {}),
+      ...(isSafeString(notes, 400) ? { notes: notes.trim() } : {}),
+      ...(isSafeString(serviceName, 120) ? { serviceName: serviceName.trim() } : {}),
+    };
+    existing[idx] = nextEntry;
+    await writeAppointments(existing);
+    return res.json({ ok: true, appointment: nextEntry, appointments: existing });
+  } catch (error) {
+    console.error("Failed to update appointment:", error);
+    return res.status(500).json({ error: "تعذر تحديث طلب الموعد." });
+  }
+});
+
+app.delete("/api/admin/appointments/:id", requireAdmin, async (req, res) => {
+  try {
+    const targetId = String(req.params.id || "").trim();
+    const existing = await readAppointments();
+    const updated = existing.filter((item) => item.id !== targetId);
+    if (updated.length === existing.length) {
+      return res.status(404).json({ error: "طلب الموعد غير موجود." });
+    }
+    await writeAppointments(updated);
+    return res.json({ ok: true, appointments: updated });
+  } catch (error) {
+    console.error("Failed to delete appointment:", error);
+    return res.status(500).json({ error: "تعذر حذف طلب الموعد." });
   }
 });
 
@@ -520,14 +918,14 @@ app.post("/api/admin/insights", requireAdmin, async (req, res) => {
       )}, Reviews: ${JSON.stringify(reviews || [])}`,
       config: {
         systemInstruction:
-          "You are a concise business advisor for Ahmad Hassan Barber in Jadra, Mount Lebanon.",
+          "You are a concise Arabic business advisor for Ahmad Hassan Barber in Jadra, Mount Lebanon. Always respond in clear Arabic.",
         temperature: 0.7,
       },
     });
 
     return res.json({ insights: response.text || "" });
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Internal CRM error.";
+    const message = error instanceof Error ? error.message : "حدث خطأ داخلي في الخادم.";
     return res.status(500).json({ error: message });
   }
 });
@@ -541,13 +939,64 @@ async function boot() {
 
   // Return clean JSON 404 for unknown /api routes instead of falling through to SPA HTML
   app.use("/api", (_req, res) => {
-    res.status(404).json({ error: "API route not found." });
+    res.status(404).json({ error: "المسار المطلوب غير موجود." });
   });
 
   if (process.env.NODE_ENV !== "production") {
     console.log("Starting Express backend in DEVELOPMENT mode with Vite sync...");
+    app.get("/manifest.webmanifest", (_req, res) => {
+      res.setHeader("Content-Type", "application/manifest+json; charset=utf-8");
+      res.json({
+        id: "/",
+        name: "صالون أحمد حسن للحلاقة — جدرا",
+        short_name: "أحمد حسن",
+        description:
+          "قائمة الخدمات بالليرة اللبنانية، باقات التوفير، معرض قبل وبعد، وحجز سريع عبر واتساب لصالون أحمد حسن في جدرا، جبل لبنان.",
+        lang: "ar",
+        dir: "rtl",
+        theme_color: "#FFFFFF",
+        background_color: "#FFFFFF",
+        display: "standalone",
+        orientation: "portrait",
+        scope: "/",
+        start_url: "/",
+        categories: ["lifestyle", "beauty"],
+        icons: [
+          { src: "/pwa-192x192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+          { src: "/pwa-512x512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+          { src: "/pwa-maskable-512x512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+          { src: "/icon.svg", sizes: "any", type: "image/svg+xml", purpose: "any" },
+        ],
+      });
+    });
+    const disableHmrWsPlugin = {
+      name: "disable-hmr-websocket",
+      enforce: "post" as const,
+      transform(code: string, id: string) {
+        if (id.includes("vite/dist/client/client.mjs")) {
+          return {
+            code: code
+              .replace(
+                "async connect(handlers) {",
+                "async connect(handlers) { return;"
+              )
+              .replace(
+                "ws.send(JSON.stringify(data));",
+                "ws?.send(JSON.stringify(data));"
+              ),
+            map: null,
+          };
+        }
+        return null;
+      },
+    };
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      plugins: [disableHmrWsPlugin],
+      server: {
+        middlewareMode: true,
+        hmr: false,
+        ws: false,
+      },
       appType: "spa",
     });
     app.use(vite.middlewares);
